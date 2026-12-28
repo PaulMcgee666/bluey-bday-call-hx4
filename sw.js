@@ -1,5 +1,5 @@
 /* Offline-first Service Worker with full HTTP Range (206 Partial Content) support for Android/OPPO offline <video> playback! */
-const CACHE_NAME = 'bluey-call-hx4-v4';
+const CACHE_NAME = 'bluey-call-hx4-v5';
 const PRECACHE_URLS = [
   './',
   './index.html',
