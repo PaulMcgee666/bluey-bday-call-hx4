@@ -1,0 +1,19 @@
+{
+  "name": "布鲁伊视频来电",
+  "short_name": "布鲁伊",
+  "description": "霍曦4岁生日专属布鲁伊视频通话",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#111111",
+  "theme_color": "#111111",
+  "icons": [
+    {
+      "src": "assets/img/bluey_avatar.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

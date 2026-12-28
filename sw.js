@@ -1,0 +1,79 @@
+/* Offline-first Service Worker with full HTTP Range (206 Partial Content) support for Android/OPPO offline <video> playback! */
+const CACHE_NAME = 'bluey-call-hx4-v3';
+const PRECACHE_URLS = [
+  './',
+  './index.html',
+  './manifest.json',
+  './assets/img/bluey_avatar.png',
+  './assets/img/bluey_call_base_9x16.png',
+  './assets/video/clip_idle_listen.mp4',
+  './assets/video/clip_talk_happy.mp4',
+  './assets/video/clip_talk_wave.mp4',
+  './assets/video/clip_turn_bingo.mp4',
+  './assets/audio/sfx_ringtone.mp3',
+  './assets/audio/sfx_connect.mp3',
+  './assets/audio/sfx_hangup.mp3',
+  './assets/audio/line_01_hello.mp3',
+  './assets/audio/line_02_chat.mp3',
+  './assets/audio/line_03_special.mp3',
+  './assets/audio/line_04_bday.mp3',
+  './assets/audio/line_05a_bingo.mp3',
+  './assets/audio/line_05b_reply.mp3',
+  './assets/audio/line_06_signal.mp3',
+];
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    caches.open(CACHE_NAME)
+      .then((cache) => cache.addAll(PRECACHE_URLS))
+      .then(() => self.skipWaiting())
+  );
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches.keys()
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim())
+  );
+});
+
+async function buildRangeResponse(request, fullResponse) {
+  const rangeHeader = request.headers.get('range');
+  if (!rangeHeader) return fullResponse;
+  const buf = await fullResponse.arrayBuffer();
+  const total = buf.byteLength;
+  const match = /bytes=(\d*)-(\d*)/.exec(rangeHeader);
+  if (!match) return new Response(buf, { status: 200, headers: fullResponse.headers });
+  const start = match[1] ? parseInt(match[1], 10) : 0;
+  const end = match[2] ? Math.min(parseInt(match[2], 10), total - 1) : total - 1;
+  if (start > end || start >= total) {
+    return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${total}` } });
+  }
+  const sliced = buf.slice(start, end + 1);
+  const headers = new Headers(fullResponse.headers);
+  headers.set('Content-Range', `bytes ${start}-${end}/${total}`);
+  headers.set('Content-Length', String(sliced.byteLength));
+  headers.set('Accept-Ranges', 'bytes');
+  return new Response(sliced, { status: 206, statusText: 'Partial Content', headers });
+}
+
+self.addEventListener('fetch', (event) => {
+  if (event.request.method !== 'GET') return;
+  event.respondWith((async () => {
+    const cache = await caches.open(CACHE_NAME);
+    const cached = await cache.match(event.request, { ignoreSearch: true });
+    if (cached) {
+      return buildRangeResponse(event.request, cached.clone());
+    }
+    try {
+      const netResp = await fetch(event.request);
+      if (netResp && netResp.status === 200) {
+        cache.put(event.request, netResp.clone()).catch(() => {});
+      }
+      return netResp;
+    } catch (err) {
+      return cached || new Response('Offline', { status: 503 });
+    }
+  })());
+});
