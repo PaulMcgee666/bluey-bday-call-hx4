@@ -1,25 +1,31 @@
 /* Offline-first Service Worker with full HTTP Range (206 Partial Content) support for Android/OPPO offline <video> playback! */
-const CACHE_NAME = 'bluey-call-hx4-v3';
+const CACHE_NAME = 'bluey-call-hx4-v4';
 const PRECACHE_URLS = [
   './',
   './index.html',
   './manifest.json',
   './assets/img/bluey_avatar.png',
   './assets/img/bluey_call_base_9x16.png',
+  './assets/img/bluey_call_empty_9x16.png',
   './assets/video/clip_idle_listen.mp4',
   './assets/video/clip_talk_happy.mp4',
   './assets/video/clip_talk_wave.mp4',
+  './assets/video/clip_talk_excited.mp4',
+  './assets/video/clip_talk_curious.mp4',
   './assets/video/clip_turn_bingo.mp4',
+  './assets/video/clip_exit_sofa.mp4',
   './assets/audio/sfx_ringtone.mp3',
   './assets/audio/sfx_connect.mp3',
   './assets/audio/sfx_hangup.mp3',
   './assets/audio/line_01_hello.mp3',
-  './assets/audio/line_02_chat.mp3',
-  './assets/audio/line_03_special.mp3',
+  './assets/audio/line_02_mall.mp3',
+  './assets/audio/line_03a_food.mp3',
+  './assets/audio/line_03b_toys.mp3',
+  './assets/audio/line_03c_spec.mp3',
   './assets/audio/line_04_bday.mp3',
   './assets/audio/line_05a_bingo.mp3',
   './assets/audio/line_05b_reply.mp3',
-  './assets/audio/line_06_signal.mp3',
+  './assets/audio/line_06_byeexit.mp3',
 ];
 
 self.addEventListener('install', (event) => {

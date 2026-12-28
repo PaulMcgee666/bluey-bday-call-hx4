@@ -490,6 +490,14 @@
     cursor: pointer;
     box-shadow: 0 6px 20px rgba(250,81,81,0.42);
   }
+  .hangup-btn.prompt-hangup {
+    animation: hangupPulse 1.35s infinite;
+  }
+  @keyframes hangupPulse {
+    0%   { transform: scale(1);    box-shadow: 0 0 0 0 rgba(250, 81, 81, 0.78); }
+    65%  { transform: scale(1.07); box-shadow: 0 0 0 24px rgba(250, 81, 81, 0); }
+    100% { transform: scale(1);    box-shadow: 0 0 0 0 rgba(250, 81, 81, 0); }
+  }
   .hangup-btn:active { transform: scale(0.92); }
   .flip-cam-btn {
     position: absolute;
@@ -626,7 +634,10 @@
       <video id="vid-idle" class="remote-vid visible" src="assets/video/clip_idle_listen.mp4" playsinline webkit-playsinline muted loop preload="auto"></video>
       <video id="vid-talk" class="remote-vid" src="assets/video/clip_talk_happy.mp4" playsinline webkit-playsinline muted loop preload="auto"></video>
       <video id="vid-wave" class="remote-vid" src="assets/video/clip_talk_wave.mp4" playsinline webkit-playsinline muted loop preload="auto"></video>
+      <video id="vid-excited" class="remote-vid" src="assets/video/clip_talk_excited.mp4" playsinline webkit-playsinline muted loop preload="auto"></video>
+      <video id="vid-curious" class="remote-vid" src="assets/video/clip_talk_curious.mp4" playsinline webkit-playsinline muted loop preload="auto"></video>
       <video id="vid-turn" class="remote-vid" src="assets/video/clip_turn_bingo.mp4" playsinline webkit-playsinline muted loop preload="auto"></video>
+      <video id="vid-exit" class="remote-vid" src="assets/video/clip_exit_sofa.mp4" playsinline webkit-playsinline muted preload="auto"></video>
     </div>
     <div id="glitch-scanlines"></div>
     <div class="call-scrim-top"></div>
@@ -741,16 +752,18 @@
 
   // ==================== BULLETPROOF WEB AUDIO API ENGINE (ZERO SILENCE BUG!) ====================
   const AUDIO_FILES = {
-    ring:    'assets/audio/sfx_ringtone.mp3',
-    conn:    'assets/audio/sfx_connect.mp3',
-    hang:    'assets/audio/sfx_hangup.mp3',
-    l01:     'assets/audio/line_01_hello.mp3',
-    l02:     'assets/audio/line_02_chat.mp3',
-    l03:     'assets/audio/line_03_special.mp3',
-    l04:     'assets/audio/line_04_bday.mp3',
-    l05a:    'assets/audio/line_05a_bingo.mp3',
-    l05b:    'assets/audio/line_05b_reply.mp3',
-    l06:     'assets/audio/line_06_signal.mp3',
+    ring:        'assets/audio/sfx_ringtone.mp3',
+    conn:        'assets/audio/sfx_connect.mp3',
+    hang:        'assets/audio/sfx_hangup.mp3',
+    l01:         'assets/audio/line_01_hello.mp3',
+    l02_mall:    'assets/audio/line_02_mall.mp3',
+    l03a_food:   'assets/audio/line_03a_food.mp3',
+    l03b_toys:   'assets/audio/line_03b_toys.mp3',
+    l03c_spec:   'assets/audio/line_03c_spec.mp3',
+    l04:         'assets/audio/line_04_bday.mp3',
+    l05a:        'assets/audio/line_05a_bingo.mp3',
+    l05b:        'assets/audio/line_05b_reply.mp3',
+    l06_byeexit: 'assets/audio/line_06_byeexit.mp3',
   };
 
   let audioCtx = null;
@@ -863,12 +876,22 @@
   }
 
   const vids = {
-    idle: $('vid-idle'),
-    talk: $('vid-talk'),
-    wave: $('vid-wave'),
-    turn: $('vid-turn'),
+    idle:    $('vid-idle'),
+    talk:    $('vid-talk'),
+    wave:    $('vid-wave'),
+    excited: $('vid-excited'),
+    curious: $('vid-curious'),
+    turn:    $('vid-turn'),
+    exit:    $('vid-exit'),
   };
   let curClip = 'idle';
+
+  // Ensure exit clip freezes cleanly on the exact empty living-room sofa (zero flicker on any mobile browser)
+  vids.exit.addEventListener('ended', () => {
+    if (!callAborted && curClip === 'exit') {
+      $('remote-stage').style.backgroundImage = "url('assets/img/bluey_call_empty_9x16.png')";
+    }
+  });
 
   function setClip(name, resetTime = false) {
     if (!vids[name]) return;
@@ -928,7 +951,14 @@
       if (el.requestFullscreen) el.requestFullscreen().catch(() => {});
       else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
     } catch {}
-    Object.values(vids).forEach(v => { v.play().catch(() => {}); });
+    Object.entries(vids).forEach(([k, v]) => {
+      if (k === 'exit') {
+        // Unlock mobile autoplay permission for non-looping exit clip then hold at frame 0
+        v.play().then(() => { v.pause(); try { v.currentTime = 0; } catch {} }).catch(() => {});
+      } else {
+        v.play().catch(() => {});
+      }
+    });
     await initCamera('user');
   }
 
@@ -989,15 +1019,15 @@
     const scan = $('glitch-scanlines');
     const toast = $('net-toast');
 
-    addTimer(() => { if (!callAborted) toast.classList.add('show'); }, 1050);
+    addTimer(() => { if (!callAborted) toast.classList.add('show'); }, 1000);
 
     const glitches = [
-      [1450, 'glitch-freeze', true],
-      [1720, 'glitch-jitter', false],
-      [1880, 'glitch-freeze', true],
-      [2160, 'glitch-jitter', false],
-      [2260, 'glitch-freeze', true],
-      [2550, '', false],
+      [1420, 'glitch-freeze', true],
+      [1680, 'glitch-jitter', false],
+      [1820, 'glitch-freeze', true],
+      [2080, 'glitch-jitter', false],
+      [2180, 'glitch-freeze', true],
+      [2460, '', false],
     ];
     glitches.forEach(([ms, cls, freezeVid]) => {
       addTimer(() => {
@@ -1009,7 +1039,10 @@
       }, ms);
     });
 
-    addTimer(() => { if (!callAborted) setClip('wave', true); }, 4300);
+    // At ~4.7s Bluey says "手机我先放这里哦，霍曦记得点红色按钮挂电话，拜拜！" -> wave goodbye!
+    addTimer(() => { if (!callAborted) setClip('wave', true); }, 4700);
+    // At ~6.3s gently pulse the red hangup button so 4yo Huoxi spots it naturally
+    addTimer(() => { if (!callAborted) $('btn-hangup').classList.add('prompt-hangup'); }, 6300);
   }
 
   async function startCallScript() {
@@ -1020,7 +1053,9 @@
     callSeconds = 0;
     $('call-timer').textContent = '连接中…';
     $('net-toast').classList.remove('show');
+    $('btn-hangup').classList.remove('prompt-hangup');
     $('remote-stage').className = '';
+    $('remote-stage').style.backgroundImage = "url('assets/img/bluey_call_base_9x16.png')";
     $('glitch-scanlines').classList.remove('on');
     showCaption('');
     setClip('idle', true);
@@ -1046,37 +1081,58 @@
     await sleep(3600);
     if (callAborted) return;
 
-    // 2. Daily chat (4.40s) -> Listen pause (4.8s)
-    setClip('talk', true);
-    showCaption('哇，霍曦今天看起来好精神呀！你刚才在玩什么呀？');
-    await playVoiceAsync('l02');
+    // 2. Ask about the lively mall scene (curious tilt, 6.35s) -> Listen pause (4.8s)
+    setClip('curious', true);
+    showCaption('哇，霍曦今天看起来好精神呀！你现在在哪里呀，周围看起来好热闹哦！');
+    await playVoiceAsync('l02_mall');
     if (callAborted) return;
     setClip('idle');
     showCaption('');
     await sleep(4800);
     if (callAborted) return;
 
-    // 3. Build up surprise (5.82s) -> Pause (2.6s)
-    setClip('talk', true);
-    showCaption('哈哈，听起来好好玩哦！对了，我听说今天是个超级特别的日子！');
-    await playVoiceAsync('l03');
+    // 3. Excited chat about yummy treats (clapping paws, 7.63s) -> Listen pause (4.6s)
+    setClip('excited', true);
+    showCaption('哈哈，真的呀！那你今天有没有吃到好吃的呀？我刚才和宾果吃了超级好吃的小点心呢！');
+    await playVoiceAsync('l03a_food');
     if (callAborted) return;
     setClip('idle');
     showCaption('');
-    await sleep(2600);
+    await sleep(4600);
     if (callAborted) return;
 
-    // 4. Happy 4th Birthday! (4.57s) -> Listen pause (4.0s)
-    setClip('wave', true);
+    // 4. Ask about Gordon Bus, Jett & Chase (happy talk, 6.43s) -> Listen pause (4.5s)
+    setClip('talk', true);
+    showCaption('听起来太棒啦！对了霍曦，你最喜欢的百变校巴、乐迪还有阿奇，今天乖不乖呀？');
+    await playVoiceAsync('l03b_toys');
+    if (callAborted) return;
+    setClip('idle');
+    showCaption('');
+    await sleep(4500);
+    if (callAborted) return;
+
+    // 5. Playful buildup to birthday surprise (curious tilt, 6.10s) -> Pause (2.5s)
+    setClip('curious', true);
+    showCaption('嘻嘻，我就知道！不过呢，我听说今天还是一个超级超级特别的日子哦！');
+    await playVoiceAsync('l03c_spec');
+    if (callAborted) return;
+    setClip('idle');
+    showCaption('');
+    await sleep(2500);
+    if (callAborted) return;
+
+    // 6. Happy 4th Birthday! (excited cheer -> joyful wave, 4.57s) -> Listen pause (4.2s)
+    setClip('excited', true);
+    addTimer(() => { if (!callAborted) setClip('wave', true); }, 2100);
     showCaption('今天是霍曦四岁生日！祝霍曦四岁生日快乐，要天天开心哦！');
     await playVoiceAsync('l04');
     if (callAborted) return;
     setClip('idle');
     showCaption('');
-    await sleep(4000);
+    await sleep(4200);
     if (callAborted) return;
 
-    // 5. Distant Bingo shout -> Bluey turns right and replies!
+    // 7. Distant Bingo shout -> Bluey turns right and replies!
     setClip('idle');
     showCaption('（远处宾果）：布鲁伊！快来一起玩百变校巴呀！');
     addTimer(() => { if (!callAborted) setClip('turn', true); }, 1550);
@@ -1090,16 +1146,18 @@
     await sleep(450);
     if (callAborted) return;
 
-    // 6. Poor signal glitch + Bingo wants to play + Bye bye!
+    // 8. Poor signal glitch + Bingo calling + tell Huoxi to hang up himself! (7.98s)
     setClip('talk', true);
-    showCaption('哎呀霍曦，我这里信号突然有点不好啦，宾果也叫我去玩玩具了，下次再聊哦，霍曦拜拜！');
+    showCaption('哎呀霍曦，我这里信号突然有点不好啦，宾果也叫我去玩玩具了，手机我先放这里哦，霍曦记得点红色按钮挂电话，拜拜！');
     runSignalGlitchVisual();
-    await playVoiceAsync('l06');
-    if (callAborted) return;
-    await sleep(550);
+    await playVoiceAsync('l06_byeexit');
     if (callAborted) return;
 
-    finishCall('对方已挂断');
+    // 9. Bluey waves & runs completely OUT OF FRAME, leaving empty sunlit sofa!
+    // DO NOT auto-hangup: keep call connected with empty room & live camera until Huoxi taps red Hangup!
+    showCaption('');
+    setClip('exit', true);
+    addTimer(() => { if (!callAborted) $('net-toast').classList.remove('show'); }, 2200);
   }
 
   function finishCall(reason = '通话已结束') {
@@ -1111,6 +1169,7 @@
     clearAllTimers();
     Object.values(vids).forEach(v => v.pause());
     $('net-toast').classList.remove('show');
+    $('btn-hangup').classList.remove('prompt-hangup');
     $('remote-stage').className = '';
     $('glitch-scanlines').classList.remove('on');
     showCaption('');
