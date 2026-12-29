@@ -60,28 +60,58 @@
     justify-content: center;
     padding: 24px 22px;
     text-align: center;
+    overflow-y: auto;
   }
   .prep-avatar {
-    width: 104px;
-    height: 104px;
+    width: 98px;
+    height: 98px;
     border-radius: 22px;
     object-fit: cover;
     box-shadow: 0 12px 32px rgba(0,0,0,0.48);
     border: 2px solid rgba(255,255,255,0.18);
-    margin-bottom: 16px;
+    margin-bottom: 14px;
   }
   .prep-title {
     font-size: 22px;
     font-weight: 600;
-    margin-bottom: 8px;
+    margin-bottom: 6px;
   }
   .prep-sub {
     font-size: 13.5px;
     color: rgba(255,255,255,0.72);
-    line-height: 1.6;
-    margin-bottom: 22px;
+    line-height: 1.55;
+    margin-bottom: 16px;
     max-width: 318px;
   }
+
+  /* 多场景选择条（>= 2 个主题时自动显示） */
+  #scenario-picker {
+    display: none;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+    width: 100%;
+    max-width: 320px;
+    margin-bottom: 16px;
+  }
+  #scenario-picker.show { display: flex; }
+  .sc-chip {
+    padding: 7px 13px;
+    border-radius: 999px;
+    border: 1px solid rgba(255,255,255,0.20);
+    background: rgba(255,255,255,0.08);
+    color: rgba(255,255,255,0.82);
+    font-size: 13px;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .sc-chip.active {
+    background: rgba(7,193,96,0.22);
+    border-color: var(--wx-green);
+    color: #84f5b8;
+    font-weight: 600;
+  }
+
   .prep-btn {
     width: 100%;
     max-width: 304px;
@@ -113,7 +143,7 @@
     border: 1px solid rgba(88, 166, 255, 0.32);
   }
   .prep-opts {
-    margin-top: 8px;
+    margin-top: 6px;
     display: flex;
     flex-direction: column;
     gap: 8px;
@@ -133,7 +163,7 @@
     accent-color: var(--wx-green);
   }
   .status-pills {
-    margin-top: 16px;
+    margin-top: 14px;
     display: flex;
     flex-wrap: wrap;
     justify-content: center;
@@ -339,7 +369,7 @@
     letter-spacing: 0.6px;
   }
 
-  /* Draggable Real-Time Front Camera PiP */
+  /* 可拖拽前置摄像头悬浮窗 */
   #self-pip {
     position: absolute;
     top: calc(var(--safe-top) + 56px);
@@ -394,7 +424,7 @@
     z-index: 18;
     opacity: 0;
     pointer-events: none;
-    transition: opacity 0.25s, transform 0.25s;
+    transition: opacity 0.25s, transform 0.25s, bottom 0.28s;
   }
   #net-toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
   .net-bars {
@@ -420,7 +450,7 @@
     text-shadow: 0 1px 4px rgba(0,0,0,0.9), 0 0 2px #000;
     z-index: 15;
     opacity: 0;
-    transition: opacity 0.2s;
+    transition: opacity 0.2s, bottom 0.28s;
     pointer-events: none;
   }
   #live-caption.show { opacity: 1; }
@@ -438,7 +468,7 @@
     padding: 0 24px;
     transition: opacity 0.28s ease, transform 0.28s ease;
   }
-  /* Auto-hide call chrome after 3s idle (matches real WeChat, keeps Bluey unobstructed) */
+  /* 通话中 3 秒无操作自动收起底部按钮与遮罩，露全布鲁伊 */
   #screen-call.chrome-hidden .call-controls {
     opacity: 0;
     transform: translateY(28px);
@@ -457,6 +487,7 @@
   #screen-call.chrome-hidden #live-caption {
     bottom: calc(var(--safe-bottom) + 38px);
   }
+
   .ctrl-row {
     width: 100%;
     max-width: 340px;
@@ -588,11 +619,12 @@
 
   <!-- 1. PARENT PREP SCREEN -->
   <section id="screen-prep" class="screen active">
-    <img class="prep-avatar" src="assets/img/bluey_avatar.png" alt="布鲁伊" />
-    <div class="prep-title">布鲁伊 · 微信视频来电</div>
-    <div class="prep-sub">
-      建议在浏览器菜单点「添加到桌面」离线保存，到商场哪怕没网也能全屏打开。先点测试音量确认有声，再点发起递给霍曦！
+    <img class="prep-avatar" id="prep-avatar" src="assets/img/bluey_avatar.png" alt="布鲁伊" />
+    <div class="prep-title" id="prep-title">布鲁伊 · 微信视频来电</div>
+    <div class="prep-sub" id="prep-sub">
+      建议在浏览器菜单点「添加到桌面」离线保存，外出断网也能全屏打开。先点试听确认有声，再点发起递给霍曦！
     </div>
+    <div id="scenario-picker"></div>
     <button class="prep-btn primary" id="btn-delay-call">3 秒后布鲁伊打来电话（推荐）</button>
     <button class="prep-btn secondary" id="btn-now-call">立即响铃接听</button>
     <button class="prep-btn test-snd" id="btn-test-sound">点此试听布鲁伊声音（检查音量）</button>
@@ -606,14 +638,14 @@
     </div>
   </section>
 
-  <!-- 2. BLACK STANDBY (3s hand-over to Huoxi) -->
+  <!-- 2. BLACK STANDBY (3s hand-over) -->
   <section id="screen-wait" class="screen">
     <div class="wait-dot"></div>
   </section>
 
   <!-- 3. WECHAT INCOMING VIDEO CALL -->
   <section id="screen-ring" class="screen">
-    <div class="ring-bg"></div>
+    <div class="ring-bg" id="ring-bg"></div>
     <div class="ring-top">
       <div class="wx-mini-btn" aria-hidden="true">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -624,8 +656,8 @@
         </svg>
       </div>
       <div class="ring-caller">
-        <img class="ring-avatar" src="assets/img/bluey_avatar.png" alt="布鲁伊" />
-        <div class="ring-name">布鲁伊</div>
+        <img class="ring-avatar" id="ring-avatar" src="assets/img/bluey_avatar.png" alt="布鲁伊" />
+        <div class="ring-name" id="ring-name">布鲁伊</div>
         <div class="ring-desc">邀请你视频通话…</div>
       </div>
     </div>
@@ -653,15 +685,7 @@
 
   <!-- 4. LIVE VIDEO CALL -->
   <section id="screen-call" class="screen">
-    <div id="remote-stage">
-      <video id="vid-idle" class="remote-vid visible" src="assets/video/clip_idle_listen.mp4" playsinline webkit-playsinline muted loop preload="auto"></video>
-      <video id="vid-talk" class="remote-vid" src="assets/video/clip_talk_happy.mp4" playsinline webkit-playsinline muted loop preload="auto"></video>
-      <video id="vid-wave" class="remote-vid" src="assets/video/clip_talk_wave.mp4" playsinline webkit-playsinline muted loop preload="auto"></video>
-      <video id="vid-excited" class="remote-vid" src="assets/video/clip_talk_excited.mp4" playsinline webkit-playsinline muted loop preload="auto"></video>
-      <video id="vid-curious" class="remote-vid" src="assets/video/clip_talk_curious.mp4" playsinline webkit-playsinline muted loop preload="auto"></video>
-      <video id="vid-turn" class="remote-vid" src="assets/video/clip_turn_bingo.mp4" playsinline webkit-playsinline muted loop preload="auto"></video>
-      <video id="vid-exit" class="remote-vid" src="assets/video/clip_exit_sofa.mp4" playsinline webkit-playsinline muted preload="auto"></video>
-    </div>
+    <div id="remote-stage"></div>
     <div id="glitch-scanlines"></div>
     <div class="call-scrim-top"></div>
     <div class="call-scrim-bottom"></div>
@@ -678,7 +702,6 @@
       <div id="call-timer">连接中…</div>
     </div>
 
-    <!-- Real-Time Local Camera PiP -->
     <div id="self-pip">
       <video id="self-cam" autoplay playsinline webkit-playsinline muted></video>
       <div id="self-cam-off">摄像头未开启</div>
@@ -739,22 +762,25 @@
 
   <!-- 5. CALL ENDED -->
   <section id="screen-end" class="screen">
-    <div class="end-bg"></div>
+    <div class="end-bg" id="end-bg"></div>
     <div class="end-card">
-      <img class="end-avatar" src="assets/img/bluey_avatar.png" alt="布鲁伊" />
-      <div class="end-title">对方已挂断</div>
-      <div class="end-duration" id="end-duration">通话时长 00:55</div>
+      <img class="end-avatar" id="end-avatar" src="assets/img/bluey_avatar.png" alt="布鲁伊" />
+      <div class="end-title">通话已结束</div>
+      <div class="end-duration" id="end-duration">通话时长 01:28</div>
       <button class="end-replay" id="btn-replay">返回重新发起</button>
     </div>
   </section>
 
 </div>
 
+<script src="scenarios.js"></script>
 <script>
 (() => {
   const $ = (id) => document.getElementById(id);
+  const CFG = window.BLUEY_CALL_CONFIG;
+  let currentScenario = CFG.scenarios[0];
 
-  // ==================== REGISTER PWA OFFLINE SERVICE WORKER ====================
+  // ==================== 1. 注册 PWA 离线 Service Worker ====================
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('./sw.js').then((reg) => {
       const markReady = () => {
@@ -773,45 +799,68 @@
     $('pill-offline').textContent = '在线模式运行';
   }
 
-  // ==================== BULLETPROOF WEB AUDIO API ENGINE (ZERO SILENCE BUG!) ====================
-  const AUDIO_FILES = {
-    ring:        'assets/audio/sfx_ringtone.mp3',
-    conn:        'assets/audio/sfx_connect.mp3',
-    hang:        'assets/audio/sfx_hangup.mp3',
-    l01:         'assets/audio/line_01_hello.mp3',
-    l02_mall:    'assets/audio/line_02_mall.mp3',
-    l03a_food:   'assets/audio/line_03a_food.mp3',
-    l03b_toys:   'assets/audio/line_03b_toys.mp3',
-    l03c_spec:   'assets/audio/line_03c_spec.mp3',
-    l04:         'assets/audio/line_04_bday.mp3',
-    l05a:        'assets/audio/line_05a_bingo.mp3',
-    l05b:        'assets/audio/line_05b_reply.mp3',
-    l06_byeexit: 'assets/audio/line_06_byeexit.mp3',
-  };
+  // ==================== 2. 动态挂载动作视频库 ====================
+  const vids = {};
+  const stageEl = $('remote-stage');
+  Object.entries(CFG.videos).forEach(([key, meta], idx) => {
+    const v = document.createElement('video');
+    v.id = `vid-${key}`;
+    v.className = 'remote-vid' + (idx === 0 ? ' visible' : '');
+    v.src = meta.src;
+    v.playsInline = true;
+    v.setAttribute('playsinline', '');
+    v.setAttribute('webkit-playsinline', '');
+    v.muted = true;
+    v.preload = 'auto';
+    if (meta.loop) v.loop = true;
+    if (!meta.loop && meta.endBg) {
+      // 非循环出镜视频播完时把底图切至对应空场景，防止任何移动端浏览器末帧闪黑
+      v.addEventListener('ended', () => {
+        if (!callAborted && curClip === key) {
+          stageEl.style.backgroundImage = `url('${meta.endBg}')`;
+        }
+      });
+    }
+    stageEl.appendChild(v);
+    vids[key] = v;
+  });
 
+  // ==================== 3. Web Audio API 零静音引擎（按 URL 缓存解码） ====================
   let audioCtx = null;
   let masterGain = null;
-  const audioBuffers = {};
   const rawAudioBytes = {};
+  const audioBuffers = {};
   let activeVoiceNode = null;
   let activeRingNode = null;
   let spkEnabled = true;
 
-  // Fetch all MP3 bytes immediately on page load so decoding takes <50ms on first tap
-  const prefetchPromise = Promise.all(
-    Object.entries(AUDIO_FILES).map(async ([k, url]) => {
+  function collectScenarioUrls(sc) {
+    const set = new Set([CFG.sfx.ring, CFG.sfx.conn, CFG.sfx.hang]);
+    if (sc.previewAudio) set.add(sc.previewAudio);
+    sc.steps.forEach((s) => {
+      if (s.audio) set.add(s.audio);
+      if (s.replyAudio) set.add(s.replyAudio);
+    });
+    return Array.from(set);
+  }
+
+  async function prefetchScenarioAudio(sc) {
+    const urls = collectScenarioUrls(sc);
+    $('pill-audio').textContent = '音频加载中…';
+    $('pill-audio').classList.remove('ok');
+    await Promise.all(urls.map(async (url) => {
+      if (rawAudioBytes[url]) return;
       try {
         const resp = await fetch(url);
-        rawAudioBytes[k] = await resp.arrayBuffer();
+        rawAudioBytes[url] = await resp.arrayBuffer();
       } catch (e) {
-        console.error('Failed to fetch audio:', k, e);
+        console.error('音频拉取失败:', url, e);
       }
-    })
-  ).then(() => {
-    const cnt = Object.keys(rawAudioBytes).length;
-    $('pill-audio').textContent = `全部 ${cnt} 条语音已加载`;
+    }));
+    const okCnt = urls.filter((u) => !!rawAudioBytes[u]).length;
+    $('pill-audio').textContent = `全部 ${okCnt} 条语音已加载`;
     $('pill-audio').classList.add('ok');
-  });
+  }
 
   async function ensureAudioUnlocked() {
     const AC = window.AudioContext || window.webkitAudioContext;
@@ -824,14 +873,13 @@
     if (audioCtx.state === 'suspended') {
       await audioCtx.resume();
     }
-    await prefetchPromise;
-    await Promise.all(
-      Object.entries(rawAudioBytes).map(async ([k, bytes]) => {
-        if (!audioBuffers[k] && bytes) {
-          audioBuffers[k] = await audioCtx.decodeAudioData(bytes.slice(0));
-        }
-      })
-    );
+    await prefetchScenarioAudio(currentScenario);
+    const urls = collectScenarioUrls(currentScenario);
+    await Promise.all(urls.map(async (url) => {
+      if (!audioBuffers[url] && rawAudioBytes[url]) {
+        audioBuffers[url] = await audioCtx.decodeAudioData(rawAudioBytes[url].slice(0));
+      }
+    }));
   }
 
   function stopVoice() {
@@ -850,32 +898,35 @@
 
   function startRingSound() {
     stopRingSound();
-    if (!audioCtx || !audioBuffers.ring) return;
+    const buf = audioBuffers[CFG.sfx.ring];
+    if (!audioCtx || !buf) return;
     if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
     const src = audioCtx.createBufferSource();
-    src.buffer = audioBuffers.ring;
+    src.buffer = buf;
     src.loop = true;
     src.connect(masterGain);
     src.start(0);
     activeRingNode = src;
   }
 
-  function playOneShot(key) {
-    if (!audioCtx || !audioBuffers[key]) return;
+  function playOneShotUrl(url) {
+    const buf = audioBuffers[url];
+    if (!audioCtx || !buf) return;
     if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
     const src = audioCtx.createBufferSource();
-    src.buffer = audioBuffers[key];
+    src.buffer = buf;
     src.connect(masterGain);
     src.start(0);
   }
 
-  function playVoiceAsync(key) {
+  function playVoiceUrlAsync(url) {
     return new Promise((resolve) => {
-      if (callAborted || !audioCtx || !audioBuffers[key]) { resolve(); return; }
+      const buf = audioBuffers[url];
+      if (callAborted || !audioCtx || !buf) { resolve(); return; }
       stopVoice();
       if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
       const src = audioCtx.createBufferSource();
-      src.buffer = audioBuffers[key];
+      src.buffer = buf;
       src.connect(masterGain);
       activeVoiceNode = src;
       src.onended = () => {
@@ -886,7 +937,47 @@
     });
   }
 
-  // ==================== SCREENS & VIDEO STACK ====================
+  // ==================== 4. 场景切换与界面同步 ====================
+  function selectScenario(sc) {
+    currentScenario = sc;
+    const name = sc.callerName || '布鲁伊';
+    const av = sc.avatar || 'assets/img/bluey_avatar.png';
+    const bg = sc.baseBg || 'assets/img/bluey_call_base_9x16.png';
+
+    $('prep-avatar').src = av;
+    $('ring-avatar').src = av;
+    $('end-avatar').src = av;
+    $('ring-name').textContent = name;
+    $('prep-title').textContent = `${name} · 微信视频来电`;
+    $('btn-delay-call').textContent = `3 秒后${name}打来电话（推荐）`;
+    $('btn-test-sound').textContent = `点此试听${name}声音（检查音量）`;
+    $('ring-bg').style.backgroundImage = `url('${bg}')`;
+    $('end-bg').style.backgroundImage = `url('${bg}')`;
+    stageEl.style.backgroundImage = `url('${bg}')`;
+
+    document.querySelectorAll('.sc-chip').forEach((el) => {
+      el.classList.toggle('active', el.dataset.id === sc.id);
+    });
+    prefetchScenarioAudio(sc);
+  }
+
+  // >= 2 个主题时自动在准备页展示主题切换胶囊
+  const pickerEl = $('scenario-picker');
+  if (CFG.scenarios.length > 1) {
+    pickerEl.classList.add('show');
+    CFG.scenarios.forEach((sc) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'sc-chip';
+      btn.dataset.id = sc.id;
+      btn.textContent = sc.title;
+      btn.addEventListener('click', () => selectScenario(sc));
+      pickerEl.appendChild(btn);
+    });
+  }
+  selectScenario(currentScenario);
+
+  // ==================== 5. 页面切换与视频控制 ====================
   const screens = {
     prep: $('screen-prep'),
     wait: $('screen-wait'),
@@ -898,24 +989,7 @@
     Object.entries(screens).forEach(([k, el]) => el.classList.toggle('active', k === name));
   }
 
-  const vids = {
-    idle:    $('vid-idle'),
-    talk:    $('vid-talk'),
-    wave:    $('vid-wave'),
-    excited: $('vid-excited'),
-    curious: $('vid-curious'),
-    turn:    $('vid-turn'),
-    exit:    $('vid-exit'),
-  };
   let curClip = 'idle';
-
-  // Ensure exit clip freezes cleanly on the exact empty living-room sofa (zero flicker on any mobile browser)
-  vids.exit.addEventListener('ended', () => {
-    if (!callAborted && curClip === 'exit') {
-      $('remote-stage').style.backgroundImage = "url('assets/img/bluey_call_empty_9x16.png')";
-    }
-  });
-
   function setClip(name, resetTime = false) {
     if (!vids[name]) return;
     if (resetTime) {
@@ -929,7 +1003,7 @@
     curClip = name;
   }
 
-  // ==================== CAMERA (NON-BLOCKING WITH TIMEOUT!) ====================
+  // ==================== 6. 前置摄像头（非阻塞 3.5s 超时防桌面卡死） ====================
   let camStream = null;
   let facingMode = 'user';
   let camEnabled = true;
@@ -948,7 +1022,6 @@
         video: { facingMode: mode, width: { ideal: 720 }, height: { ideal: 1280 } },
         audio: false,
       });
-      // Timeout after 3.5s so desktop without webcam never hangs the call flow!
       camStream = await Promise.race([
         req,
         new Promise((_, rej) => setTimeout(() => rej(new Error('cam_timeout')), 3500))
@@ -975,8 +1048,8 @@
       else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
     } catch {}
     Object.entries(vids).forEach(([k, v]) => {
-      if (k === 'exit') {
-        // Unlock mobile autoplay permission for non-looping exit clip then hold at frame 0
+      if (CFG.videos[k] && !CFG.videos[k].loop) {
+        // 非循环出镜视频只解锁播放权限并停回首帧
         v.play().then(() => { v.pause(); try { v.currentTime = 0; } catch {} }).catch(() => {});
       } else {
         v.play().catch(() => {});
@@ -985,7 +1058,7 @@
     await initCamera('user');
   }
 
-  // ==================== CALL TIMELINE & GLITCH FX ====================
+  // ==================== 7. 通话时间线、3 秒按钮自动隐藏与信号卡顿 ====================
   let callActive = false;
   let callAborted = false;
   let callSeconds = 0;
@@ -1059,13 +1132,11 @@
     if (navigator.vibrate) navigator.vibrate(0);
   }
 
-  function runSignalGlitchVisual() {
-    const stage = $('remote-stage');
+  function runSignalGlitchVisual(step) {
     const scan = $('glitch-scanlines');
     const toast = $('net-toast');
 
     addTimer(() => { if (!callAborted) toast.classList.add('show'); }, 1000);
-
     const glitches = [
       [1420, 'glitch-freeze', true],
       [1680, 'glitch-jitter', false],
@@ -1077,23 +1148,25 @@
     glitches.forEach(([ms, cls, freezeVid]) => {
       addTimer(() => {
         if (callAborted) return;
-        stage.className = cls;
+        stageEl.className = cls;
         scan.classList.toggle('on', !!cls);
         if (freezeVid) vids[curClip].pause();
         else vids[curClip].play().catch(() => {});
       }, ms);
     });
 
-    // At ~4.7s Bluey says "手机我先放这里哦，霍曦记得点红色按钮挂电话，拜拜！" -> wave goodbye!
-    addTimer(() => { if (!callAborted) setClip('wave', true); }, 4700);
-    // At ~6.0s pop the controls back up and keep them visible + pulse red hangup button for Huoxi!
-    addTimer(() => {
-      if (callAborted) return;
-      lockControlsVisible = true;
-      clearChromeTimer();
-      setChromeHidden(false);
-      $('btn-hangup').classList.add('prompt-hangup');
-    }, 6000);
+    if (step.waveAtMs) {
+      addTimer(() => { if (!callAborted) setClip('wave', true); }, step.waveAtMs);
+    }
+    if (step.promptHangupAtMs) {
+      addTimer(() => {
+        if (callAborted) return;
+        lockControlsVisible = true;
+        clearChromeTimer();
+        setChromeHidden(false);
+        $('btn-hangup').classList.add('prompt-hangup');
+      }, step.promptHangupAtMs);
+    }
   }
 
   async function startCallScript() {
@@ -1103,113 +1176,76 @@
     callAborted = false;
     lockControlsVisible = false;
     callSeconds = 0;
+    const sc = currentScenario;
+
     $('call-timer').textContent = '连接中…';
     $('net-toast').classList.remove('show');
     $('btn-hangup').classList.remove('prompt-hangup');
-    $('remote-stage').className = '';
-    $('remote-stage').style.backgroundImage = "url('assets/img/bluey_call_base_9x16.png')";
+    stageEl.className = '';
+    stageEl.style.backgroundImage = `url('${sc.baseBg || 'assets/img/bluey_call_base_9x16.png'}')`;
     $('glitch-scanlines').classList.remove('on');
     showCaption('');
     setClip('idle', true);
     showScreen('call');
     showChromeAndScheduleHide(3000);
 
-    playOneShot('conn');
-
+    playOneShotUrl(CFG.sfx.conn);
     await sleep(600);
     if (callAborted) return;
+
     $('call-timer').textContent = '00:00';
     timerId = setInterval(() => {
       callSeconds++;
       $('call-timer').textContent = fmtTime(callSeconds);
     }, 1000);
 
-    // 1. Hello & wave (3.45s) -> Listen pause (3.6s)
-    setClip('wave', true);
-    showCaption('喂？霍曦！能看到我吗？我是布鲁伊呀！');
-    await playVoiceAsync('l01');
-    if (callAborted) return;
-    setClip('idle');
-    showCaption('');
-    await sleep(3600);
-    if (callAborted) return;
+    // 按当前场景配置依次演绎全部对话轮次
+    for (const step of sc.steps) {
+      if (callAborted) return;
+      setClip(step.clip || 'talk', true);
+      showCaption(step.caption || '');
 
-    // 2. Ask about the lively mall scene (curious tilt, 6.35s) -> Listen pause (4.8s)
-    setClip('curious', true);
-    showCaption('哇，霍曦今天看起来好精神呀！你现在在哪里呀，周围看起来好热闹哦！');
-    await playVoiceAsync('l02_mall');
-    if (callAborted) return;
-    setClip('idle');
-    showCaption('');
-    await sleep(4800);
-    if (callAborted) return;
+      if (step.midClip) {
+        addTimer(() => { if (!callAborted) setClip(step.midClip.clip, true); }, step.midClip.atMs);
+      }
+      if (step.signalGlitch) {
+        runSignalGlitchVisual(step);
+      } else if (step.promptHangupAtMs) {
+        addTimer(() => {
+          if (callAborted) return;
+          lockControlsVisible = true;
+          clearChromeTimer();
+          setChromeHidden(false);
+          $('btn-hangup').classList.add('prompt-hangup');
+        }, step.promptHangupAtMs);
+      }
 
-    // 3. Excited chat about yummy treats (clapping paws, 7.63s) -> Listen pause (4.6s)
-    setClip('excited', true);
-    showCaption('哈哈，真的呀！那你今天有没有吃到好吃的呀？我刚才和宾果吃了超级好吃的小点心呢！');
-    await playVoiceAsync('l03a_food');
-    if (callAborted) return;
-    setClip('idle');
-    showCaption('');
-    await sleep(4600);
-    if (callAborted) return;
+      if (step.audio) {
+        await playVoiceUrlAsync(step.audio);
+        if (callAborted) return;
+      }
+      if (step.replyAudio) {
+        showCaption(step.replyCaption || '');
+        await playVoiceUrlAsync(step.replyAudio);
+        if (callAborted) return;
+      }
+      if (step.pauseAfterMs > 0) {
+        setClip('idle');
+        showCaption('');
+        await sleep(step.pauseAfterMs);
+        if (callAborted) return;
+      }
+    }
 
-    // 4. Ask about Gordon Bus, Jett & Chase (happy talk, 6.43s) -> Listen pause (4.5s)
-    setClip('talk', true);
-    showCaption('听起来太棒啦！对了霍曦，你最喜欢的百变校巴、乐迪还有阿奇，今天乖不乖呀？');
-    await playVoiceAsync('l03b_toys');
-    if (callAborted) return;
-    setClip('idle');
+    // 结尾：播放布鲁伊挥手跑出镜头动画，留空沙发 + 弹回底部红色挂断键，等待霍曦自己挂断！
     showCaption('');
-    await sleep(4500);
-    if (callAborted) return;
-
-    // 5. Playful buildup to birthday surprise (curious tilt, 6.10s) -> Pause (2.5s)
-    setClip('curious', true);
-    showCaption('嘻嘻，我就知道！不过呢，我听说今天还是一个超级超级特别的日子哦！');
-    await playVoiceAsync('l03c_spec');
-    if (callAborted) return;
-    setClip('idle');
-    showCaption('');
-    await sleep(2500);
-    if (callAborted) return;
-
-    // 6. Happy 4th Birthday! (excited cheer -> joyful wave, 4.57s) -> Listen pause (4.2s)
-    setClip('excited', true);
-    addTimer(() => { if (!callAborted) setClip('wave', true); }, 2100);
-    showCaption('今天是霍曦四岁生日！祝霍曦四岁生日快乐，要天天开心哦！');
-    await playVoiceAsync('l04');
-    if (callAborted) return;
-    setClip('idle');
-    showCaption('');
-    await sleep(4200);
-    if (callAborted) return;
-
-    // 7. Distant Bingo shout -> Bluey turns right and replies!
-    setClip('idle');
-    showCaption('（远处宾果）：布鲁伊！快来一起玩百变校巴呀！');
-    addTimer(() => { if (!callAborted) setClip('turn', true); }, 1550);
-    await playVoiceAsync('l05a');
-    if (callAborted) return;
-    showCaption('来啦宾果！');
-    await playVoiceAsync('l05b');
-    if (callAborted) return;
-    setClip('idle');
-    showCaption('');
-    await sleep(450);
-    if (callAborted) return;
-
-    // 8. Poor signal glitch + Bingo calling + tell Huoxi to hang up himself! (7.98s)
-    setClip('talk', true);
-    showCaption('哎呀霍曦，我这里信号突然有点不好啦，宾果也叫我去玩玩具了，手机我先放这里哦，霍曦记得点红色按钮挂电话，拜拜！');
-    runSignalGlitchVisual();
-    await playVoiceAsync('l06_byeexit');
-    if (callAborted) return;
-
-    // 9. Bluey waves & runs completely OUT OF FRAME, leaving empty sunlit sofa!
-    // DO NOT auto-hangup: keep call connected with empty room & live camera until Huoxi taps red Hangup!
-    showCaption('');
-    setClip('exit', true);
+    lockControlsVisible = true;
+    clearChromeTimer();
+    setChromeHidden(false);
+    $('btn-hangup').classList.add('prompt-hangup');
+    if (sc.exitClip && vids[sc.exitClip]) {
+      setClip(sc.exitClip, true);
+    }
     addTimer(() => { if (!callAborted) $('net-toast').classList.remove('show'); }, 2200);
   }
 
@@ -1225,22 +1261,21 @@
     Object.values(vids).forEach(v => v.pause());
     $('net-toast').classList.remove('show');
     $('btn-hangup').classList.remove('prompt-hangup');
-    $('remote-stage').className = '';
+    stageEl.className = '';
     $('glitch-scanlines').classList.remove('on');
     showCaption('');
 
-    playOneShot('hang');
-
+    playOneShotUrl(CFG.sfx.hang);
     document.querySelector('.end-title').textContent = reason;
     $('end-duration').textContent = callSeconds > 0 ? `通话时长 ${fmtTime(callSeconds)}` : '未接通';
     showScreen('end');
   }
 
-  // ==================== BUTTON HANDLERS ====================
+  // ==================== 8. 按钮与点屏显隐交互 ====================
   $('btn-test-sound').addEventListener('click', async () => {
     await ensureAudioUnlocked();
     stopVoice();
-    playOneShot('l01');
+    playOneShotUrl(currentScenario.previewAudio || (currentScenario.steps[0] && currentScenario.steps[0].audio));
   });
 
   $('btn-delay-call').addEventListener('click', async () => {
@@ -1263,7 +1298,7 @@
     showScreen('prep');
   });
 
-  // Tap anywhere on call stage to toggle controls; tapping any control resets the 3s auto-hide timer
+  // 点通话屏幕空白区切换按钮显示/隐藏；点底部按钮时刷新 3 秒倒计时
   screens.call.addEventListener('click', (e) => {
     if (!callActive) return;
     if (e.target.closest('#self-pip')) return;
@@ -1303,7 +1338,7 @@
     await initCamera(facingMode);
   });
 
-  // Draggable PiP window
+  // 可拖动右上角前置摄像头小窗
   const pip = $('self-pip');
   let drag = null;
   pip.addEventListener('pointerdown', (e) => {
