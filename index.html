@@ -8,8 +8,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 <link rel="manifest" href="manifest.json" />
-<link rel="apple-touch-icon" href="assets/img/bluey_avatar.png" />
-<title>布鲁伊 · 微信视频通话</title>
+<link rel="apple-touch-icon" id="apple-touch-icon" href="" />
+<title>微信视频通话</title>
 <style>
   :root {
     --wx-green: #07C160;
@@ -24,6 +24,7 @@
     -webkit-tap-highlight-color: transparent;
     user-select: none;
     -webkit-user-select: none;
+    -webkit-touch-callout: none;
   }
   html, body {
     width: 100%;
@@ -65,10 +66,11 @@
   .prep-avatar {
     width: 98px;
     height: 98px;
-    border-radius: 22px;
+    border-radius: 18px;
     object-fit: cover;
+    background: #1d222a;
     box-shadow: 0 12px 32px rgba(0,0,0,0.48);
-    border: 2px solid rgba(255,255,255,0.18);
+    border: 2px solid rgba(255,255,255,0.16);
     margin-bottom: 14px;
   }
   .prep-title {
@@ -84,7 +86,7 @@
     max-width: 318px;
   }
 
-  /* 多场景选择条（>= 2 个主题时自动显示） */
+  /* 多场景选择条（>= 2 个主题且未锁定 ?sc= 时自动显示） */
   #scenario-picker {
     display: none;
     flex-wrap: wrap;
@@ -199,21 +201,49 @@
     50% { opacity: 0.45; transform: scale(1.2); }
   }
 
-  /* ==================== 3. WECHAT INCOMING CALL SCREEN ==================== */
+  /* ==================== 3. WECHAT 8.0.x INCOMING CALL SCREEN ==================== */
   #screen-ring {
-    background: #1a1a1a;
+    background: #141414;
     justify-content: space-between;
-    padding: calc(var(--safe-top) + 18px) 24px calc(var(--safe-bottom) + 42px);
+    padding: calc(var(--safe-top) + 14px) 24px calc(var(--safe-bottom) + 38px);
   }
   .ring-bg {
     position: absolute;
     inset: -30px;
-    background: url('assets/img/bluey_call_base_9x16.png') center/cover no-repeat;
+    background: #1a1a1a center/cover no-repeat;
     filter: blur(28px) brightness(0.42);
     transform: scale(1.1);
     z-index: 0;
   }
-  .ring-top, .ring-bottom { position: relative; z-index: 2; }
+  /* 微信 8.0.x 来电页实时前置摄像头铺底，就绪后平滑淡入 */
+  .ring-cam-bg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transform: scaleX(-1);
+    opacity: 0;
+    transition: opacity 0.35s ease;
+    z-index: 1;
+    pointer-events: none;
+  }
+  .ring-cam-bg.rear { transform: scaleX(1); }
+  .ring-cam-bg.ready { opacity: 1; }
+  .ring-scrim {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    pointer-events: none;
+    background: linear-gradient(
+      to bottom,
+      rgba(0,0,0,0.50) 0%,
+      rgba(0,0,0,0.18) 36%,
+      rgba(0,0,0,0.22) 62%,
+      rgba(0,0,0,0.64) 100%
+    );
+  }
+  .ring-top, .ring-bottom { position: relative; z-index: 3; }
   .wx-mini-btn {
     width: 34px;
     height: 34px;
@@ -221,36 +251,67 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    opacity: 0.9;
+    opacity: 0.92;
   }
   .ring-caller {
-    margin-top: 66px;
+    margin-top: 76px;
     display: flex;
     flex-direction: column;
     align-items: center;
     text-align: center;
   }
   .ring-avatar {
-    width: 112px;
-    height: 112px;
-    border-radius: 16px;
+    width: 104px;
+    height: 104px;
+    border-radius: 12px;
     object-fit: cover;
-    box-shadow: 0 10px 30px rgba(0,0,0,0.4);
-    margin-bottom: 20px;
+    background: #222;
+    box-shadow: 0 6px 22px rgba(0,0,0,0.34);
+    margin-bottom: 18px;
   }
   .ring-name {
-    font-size: 30px;
+    font-size: 26px;
     font-weight: 500;
-    letter-spacing: 0.5px;
-    margin-bottom: 10px;
-    text-shadow: 0 2px 8px rgba(0,0,0,0.35);
+    letter-spacing: 0.3px;
+    margin-bottom: 8px;
+    text-shadow: 0 1px 6px rgba(0,0,0,0.35);
   }
-  .ring-desc { font-size: 16px; color: rgba(255,255,255,0.82); }
+  .ring-desc {
+    font-size: 15px;
+    font-weight: 400;
+    color: rgba(255,255,255,0.82);
+    text-shadow: 0 1px 4px rgba(0,0,0,0.35);
+  }
+
+  /* 微信 8.0.x 经典半透明黑底视频彩铃胶囊条 */
+  .ring-music-wrap {
+    display: none;
+    justify-content: center;
+    margin-bottom: 34px;
+  }
+  .ring-music-wrap.show { display: flex; }
+  .ring-music-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 14px;
+    border-radius: 999px;
+    background: rgba(0, 0, 0, 0.38);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 0.5px solid rgba(255,255,255,0.12);
+    color: rgba(255,255,255,0.92);
+    font-size: 13px;
+    font-weight: 400;
+    letter-spacing: 0.2px;
+  }
+  .ring-music-ico { flex-shrink: 0; opacity: 0.92; }
+
   .ring-actions {
     display: flex;
     justify-content: space-around;
     align-items: center;
-    padding: 0 12px;
+    padding: 0 18px;
   }
   .wx-round-wrap {
     display: flex;
@@ -259,8 +320,8 @@
     gap: 10px;
   }
   .wx-round-btn {
-    width: 72px;
-    height: 72px;
+    width: 70px;
+    height: 70px;
     border-radius: 50%;
     border: none;
     display: flex;
@@ -271,25 +332,21 @@
   }
   .wx-round-btn:active { transform: scale(0.92); }
   .wx-round-btn.decline { background: var(--wx-red); }
-  .wx-round-btn.accept {
-    background: var(--wx-green);
-    box-shadow: 0 0 0 0 rgba(7, 193, 96, 0.55);
-    animation: ringPulse 1.6s infinite;
+  .wx-round-btn.accept { background: var(--wx-green); }
+  .wx-round-label {
+    font-size: 13px;
+    font-weight: 400;
+    color: rgba(255,255,255,0.88);
+    text-shadow: 0 1px 4px rgba(0,0,0,0.4);
   }
-  @keyframes ringPulse {
-    0% { box-shadow: 0 0 0 0 rgba(7, 193, 96, 0.55); }
-    70% { box-shadow: 0 0 0 22px rgba(7, 193, 96, 0); }
-    100% { box-shadow: 0 0 0 0 rgba(7, 193, 96, 0); }
-  }
-  .wx-round-label { font-size: 14px; color: rgba(255,255,255,0.88); }
 
-  /* ==================== 4. LIVE VIDEO CALL SCREEN ==================== */
+  /* ==================== 4. WECHAT 8.0.x LIVE VIDEO CALL SCREEN ==================== */
   #screen-call { background: #111; }
 
   #remote-stage {
     position: absolute;
     inset: 0;
-    background: #1a1a1a url('assets/img/bluey_call_base_9x16.png') center/cover no-repeat;
+    background: #141414 center/cover no-repeat;
     overflow: hidden;
     transition: filter 0.18s;
   }
@@ -308,8 +365,8 @@
   .call-scrim-top {
     position: absolute;
     top: 0; left: 0; right: 0;
-    height: 130px;
-    background: linear-gradient(to bottom, rgba(0,0,0,0.48), rgba(0,0,0,0));
+    height: 120px;
+    background: linear-gradient(to bottom, rgba(0,0,0,0.46), rgba(0,0,0,0));
     z-index: 6;
     pointer-events: none;
     transition: opacity 0.28s ease;
@@ -317,8 +374,8 @@
   .call-scrim-bottom {
     position: absolute;
     bottom: 0; left: 0; right: 0;
-    height: 240px;
-    background: linear-gradient(to top, rgba(0,0,0,0.62) 0%, rgba(0,0,0,0.28) 55%, rgba(0,0,0,0) 100%);
+    height: 250px;
+    background: linear-gradient(to top, rgba(0,0,0,0.62) 0%, rgba(0,0,0,0.26) 56%, rgba(0,0,0,0) 100%);
     z-index: 6;
     pointer-events: none;
     transition: opacity 0.28s ease;
@@ -348,6 +405,7 @@
   }
   #glitch-scanlines.on { opacity: 1; }
 
+  /* 顶部严格三段：左上悬浮窗、正中计时器、右上弱化 + */
   .call-header {
     position: absolute;
     top: calc(var(--safe-top) + 12px);
@@ -356,31 +414,43 @@
     height: 36px;
     display: flex;
     align-items: center;
-    justify-content: center;
+    justify-content: space-between;
     z-index: 12;
     transition: opacity 0.28s ease, transform 0.28s ease;
   }
-  .call-header .wx-mini-btn { position: absolute; left: 0; }
+  .wx-add-btn {
+    width: 34px;
+    height: 34px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    opacity: 0.78;
+    pointer-events: none;
+  }
   #call-timer {
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
     font-size: 16px;
-    font-weight: 500;
+    font-weight: 400;
     font-variant-numeric: tabular-nums;
-    text-shadow: 0 1px 4px rgba(0,0,0,0.55);
-    letter-spacing: 0.6px;
+    text-shadow: 0 1px 4px rgba(0,0,0,0.5);
+    letter-spacing: 0.5px;
+    white-space: nowrap;
   }
 
-  /* 可拖拽前置摄像头悬浮窗 */
+  /* 微信 8.0.x 标准可拖拽前置小窗：8px 轻圆角、96x168 (9:16)、无白边框 */
   #self-pip {
     position: absolute;
     top: calc(var(--safe-top) + 56px);
     right: 14px;
-    width: 112px;
-    height: 178px;
-    border-radius: 12px;
+    width: 96px;
+    height: 168px;
+    border-radius: 8px;
     overflow: hidden;
     background: #1f1f1f;
-    box-shadow: 0 8px 24px rgba(0,0,0,0.48);
-    border: 1.5px solid rgba(255,255,255,0.22);
+    box-shadow: 0 4px 16px rgba(0,0,0,0.38);
+    border: none;
     z-index: 20;
     touch-action: none;
   }
@@ -398,8 +468,8 @@
     align-items: center;
     justify-content: center;
     background: #222;
-    color: rgba(255,255,255,0.6);
-    font-size: 12px;
+    color: rgba(255,255,255,0.62);
+    font-size: 11px;
     text-align: center;
     padding: 8px;
   }
@@ -407,7 +477,7 @@
 
   #net-toast {
     position: absolute;
-    bottom: calc(var(--safe-bottom) + 216px);
+    bottom: calc(var(--safe-bottom) + 224px);
     left: 50%;
     transform: translateX(-50%) translateY(10px);
     background: rgba(20, 20, 20, 0.80);
@@ -440,7 +510,7 @@
 
   #live-caption {
     position: absolute;
-    bottom: calc(var(--safe-bottom) + 218px);
+    bottom: calc(var(--safe-bottom) + 226px);
     left: 20px;
     right: 20px;
     text-align: center;
@@ -464,11 +534,11 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 22px;
+    gap: 26px;
     padding: 0 24px;
     transition: opacity 0.28s ease, transform 0.28s ease;
   }
-  /* 通话中 3 秒无操作自动收起底部按钮与遮罩，露全布鲁伊 */
+  /* 通话中 3 秒无操作自动收起底部按钮与顶底遮罩 */
   #screen-call.chrome-hidden .call-controls {
     opacity: 0;
     transform: translateY(28px);
@@ -490,7 +560,7 @@
 
   .ctrl-row {
     width: 100%;
-    max-width: 340px;
+    max-width: 332px;
     display: flex;
     justify-content: space-between;
     align-items: center;
@@ -499,39 +569,65 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 7px;
-    width: 76px;
+    gap: 8px;
+    width: 78px;
   }
   .ctrl-circle {
-    width: 60px;
-    height: 60px;
+    width: 64px;
+    height: 64px;
     border-radius: 50%;
     border: none;
-    background: rgba(255,255,255,0.18);
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
+    background: rgba(255,255,255,0.16);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
     color: #fff;
     display: flex;
     align-items: center;
     justify-content: center;
     cursor: pointer;
-    transition: background 0.15s, transform 0.12s;
+    transition: background 0.15s, color 0.15s, transform 0.12s;
   }
   .ctrl-circle:active { transform: scale(0.92); }
   .ctrl-circle.on { background: #fff; color: #111; }
+  .ctrl-circle .ico-on { display: none; }
+  .ctrl-circle .ico-off { display: block; }
+  .ctrl-circle.on .ico-on { display: block; }
+  .ctrl-circle.on .ico-off { display: none; }
   .ctrl-label {
     font-size: 12px;
     color: rgba(255,255,255,0.9);
-    text-shadow: 0 1px 3px rgba(0,0,0,0.5);
+    text-shadow: 0 1px 3px rgba(0,0,0,0.45);
   }
+
+  /* 下排对称：左无底白线虚化图标 · 中 68px 红挂断键 · 右无底白线翻转摄像头 */
   .ctrl-bottom-row {
     width: 100%;
-    max-width: 340px;
+    max-width: 332px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .ctrl-side-slot {
+    width: 78px;
     display: flex;
     align-items: center;
     justify-content: center;
-    position: relative;
   }
+  .ctrl-bare-btn {
+    width: 48px;
+    height: 48px;
+    border: none;
+    background: transparent;
+    color: rgba(255,255,255,0.94);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: transform 0.12s, opacity 0.15s;
+  }
+  .ctrl-bare-btn:active { transform: scale(0.88); }
+  .ctrl-bare-btn.active { color: #84f5b8; }
+
   .hangup-btn {
     width: 68px;
     height: 68px;
@@ -542,7 +638,7 @@
     align-items: center;
     justify-content: center;
     cursor: pointer;
-    box-shadow: 0 6px 20px rgba(250,81,81,0.42);
+    box-shadow: 0 6px 20px rgba(250,81,81,0.38);
   }
   .hangup-btn.prompt-hangup {
     animation: hangupPulse 1.35s infinite;
@@ -553,24 +649,8 @@
     100% { transform: scale(1);    box-shadow: 0 0 0 0 rgba(250, 81, 81, 0); }
   }
   .hangup-btn:active { transform: scale(0.92); }
-  .flip-cam-btn {
-    position: absolute;
-    right: 12px;
-    width: 48px;
-    height: 48px;
-    border-radius: 50%;
-    border: none;
-    background: rgba(255,255,255,0.16);
-    backdrop-filter: blur(8px);
-    color: #fff;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-  }
-  .flip-cam-btn:active { transform: scale(0.9); }
 
-  /* ==================== 5. CALL ENDED SCREEN ==================== */
+  /* ==================== 5. ANTI-SPOILER CALL ENDED SCREEN ==================== */
   #screen-end {
     background: #111;
     align-items: center;
@@ -581,8 +661,8 @@
   .end-bg {
     position: absolute;
     inset: -20px;
-    background: url('assets/img/bluey_call_base_9x16.png') center/cover no-repeat;
-    filter: blur(22px) brightness(0.28);
+    background: #141414 center/cover no-repeat;
+    filter: blur(24px) brightness(0.24);
     z-index: 0;
   }
   .end-card {
@@ -593,25 +673,30 @@
     align-items: center;
   }
   .end-avatar {
-    width: 92px;
-    height: 92px;
-    border-radius: 16px;
+    width: 88px;
+    height: 88px;
+    border-radius: 12px;
     object-fit: cover;
+    background: #222;
     margin-bottom: 18px;
     opacity: 0.92;
   }
-  .end-title { font-size: 22px; font-weight: 500; margin-bottom: 8px; }
-  .end-duration { font-size: 15px; color: rgba(255,255,255,0.68); margin-bottom: 42px; }
-  .end-replay {
-    padding: 12px 28px;
-    border-radius: 24px;
-    border: 1px solid rgba(255,255,255,0.24);
-    background: rgba(255,255,255,0.12);
-    color: #fff;
-    font-size: 15px;
+  .end-title { font-size: 20px; font-weight: 500; margin-bottom: 8px; }
+  .end-duration { font-size: 14px; color: rgba(255,255,255,0.62); }
+  .end-back-subtle {
+    position: absolute;
+    bottom: calc(var(--safe-bottom) + 18px);
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 3;
+    border: none;
+    background: transparent;
+    color: rgba(255,255,255,0.28);
+    font-size: 12px;
+    padding: 8px 18px;
     cursor: pointer;
   }
-  .end-replay:active { transform: scale(0.95); }
+  .end-back-subtle:active { color: rgba(255,255,255,0.55); }
 </style>
 </head>
 <body>
@@ -619,15 +704,15 @@
 
   <!-- 1. PARENT PREP SCREEN -->
   <section id="screen-prep" class="screen active">
-    <img class="prep-avatar" id="prep-avatar" src="assets/img/bluey_avatar.png" alt="布鲁伊" />
-    <div class="prep-title" id="prep-title">布鲁伊 · 微信视频来电</div>
+    <img class="prep-avatar" id="prep-avatar" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="" />
+    <div class="prep-title" id="prep-title">微信视频来电</div>
     <div class="prep-sub" id="prep-sub">
-      建议在浏览器菜单点「添加到桌面」离线保存，外出断网也能全屏打开。先点试听确认有声，再点发起递给霍曦！
+      建议在浏览器菜单点「添加到桌面」离线保存，外出断网也能全屏打开。先点试听确认有声，再点发起！
     </div>
     <div id="scenario-picker"></div>
-    <button class="prep-btn primary" id="btn-delay-call">3 秒后布鲁伊打来电话（推荐）</button>
+    <button class="prep-btn primary" id="btn-delay-call">3 秒后打来电话（推荐）</button>
     <button class="prep-btn secondary" id="btn-now-call">立即响铃接听</button>
-    <button class="prep-btn test-snd" id="btn-test-sound">点此试听布鲁伊声音（检查音量）</button>
+    <button class="prep-btn test-snd" id="btn-test-sound">点此试听声音（检查音量）</button>
     <div class="prep-opts">
       <label><input type="checkbox" id="opt-caption" /> 通话时显示字幕（默认关闭更像真微信）</label>
     </div>
@@ -643,12 +728,14 @@
     <div class="wait-dot"></div>
   </section>
 
-  <!-- 3. WECHAT INCOMING VIDEO CALL -->
+  <!-- 3. WECHAT 8.0.x INCOMING VIDEO CALL -->
   <section id="screen-ring" class="screen">
     <div class="ring-bg" id="ring-bg"></div>
+    <video id="ring-cam" class="ring-cam-bg" autoplay playsinline webkit-playsinline muted></video>
+    <div class="ring-scrim"></div>
     <div class="ring-top">
       <div class="wx-mini-btn" aria-hidden="true">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
           <polyline points="4 14 10 14 10 20"></polyline>
           <polyline points="20 10 14 10 14 4"></polyline>
           <line x1="14" y1="10" x2="21" y2="3"></line>
@@ -656,24 +743,34 @@
         </svg>
       </div>
       <div class="ring-caller">
-        <img class="ring-avatar" id="ring-avatar" src="assets/img/bluey_avatar.png" alt="布鲁伊" />
-        <div class="ring-name" id="ring-name">布鲁伊</div>
-        <div class="ring-desc">邀请你视频通话…</div>
+        <img class="ring-avatar" id="ring-avatar" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="" />
+        <div class="ring-name" id="ring-name"></div>
+        <div class="ring-desc">邀请你视频通话</div>
       </div>
     </div>
     <div class="ring-bottom">
+      <div class="ring-music-wrap" id="ring-music-wrap">
+        <div class="ring-music-pill">
+          <svg class="ring-music-ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M9 18V5l12-2v13"></path>
+            <circle cx="6" cy="18" r="3"></circle>
+            <circle cx="18" cy="16" r="3"></circle>
+          </svg>
+          <span id="ring-music-title"></span>
+        </div>
+      </div>
       <div class="ring-actions">
         <div class="wx-round-wrap">
-          <button class="wx-round-btn decline" id="btn-decline" aria-label="拒绝">
-            <svg width="32" height="32" viewBox="0 0 24 24" fill="#fff">
+          <button class="wx-round-btn decline" id="btn-decline" aria-label="挂断">
+            <svg width="31" height="31" viewBox="0 0 24 24" fill="#fff">
               <path d="M12 9c-1.6 0-3.15.25-4.6.72v3.1c0 .39-.23.74-.56.9-.98.49-1.87 1.12-2.66 1.85-.18.18-.43.28-.7.28-.28 0-.53-.11-.71-.29L.29 13.08a.956.956 0 0 1-.29-.7c0-.28.11-.53.29-.71C3.34 8.78 7.46 7 12 7s8.66 1.78 11.71 4.67c.18.18.29.43.29.71 0 .28-.11.53-.29.71l-2.48 2.48c-.18.18-.43.29-.71.29-.27 0-.52-.11-.7-.28a11.27 11.27 0 0 0-2.67-1.85.996.996 0 0 1-.56-.9v-3.1C15.15 9.25 13.6 9 12 9z"/>
             </svg>
           </button>
-          <span class="wx-round-label">拒绝</span>
+          <span class="wx-round-label">挂断</span>
         </div>
         <div class="wx-round-wrap">
           <button class="wx-round-btn accept" id="btn-accept" aria-label="接听">
-            <svg width="32" height="32" viewBox="0 0 24 24" fill="#fff">
+            <svg width="30" height="30" viewBox="0 0 24 24" fill="#fff">
               <path d="M17 10.5V7c0-.55-.45-1-1-1H4c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h12c.55 0 1-.45 1-1v-3.5l4 4v-11l-4 4z"/>
             </svg>
           </button>
@@ -683,7 +780,7 @@
     </div>
   </section>
 
-  <!-- 4. LIVE VIDEO CALL -->
+  <!-- 4. WECHAT 8.0.x LIVE VIDEO CALL -->
   <section id="screen-call" class="screen">
     <div id="remote-stage"></div>
     <div id="glitch-scanlines"></div>
@@ -692,7 +789,7 @@
 
     <div class="call-header">
       <div class="wx-mini-btn" aria-hidden="true">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
           <polyline points="4 14 10 14 10 20"></polyline>
           <polyline points="20 10 14 10 14 4"></polyline>
           <line x1="14" y1="10" x2="21" y2="3"></line>
@@ -700,6 +797,12 @@
         </svg>
       </div>
       <div id="call-timer">连接中…</div>
+      <div class="wx-add-btn" aria-hidden="true">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round">
+          <line x1="12" y1="5" x2="12" y2="19"></line>
+          <line x1="5" y1="12" x2="19" y2="12"></line>
+        </svg>
+      </div>
     </div>
 
     <div id="self-pip">
@@ -718,57 +821,91 @@
       <div class="ctrl-row">
         <div class="ctrl-item">
           <button class="ctrl-circle on" id="btn-mic" aria-label="麦克风">
-            <svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor">
+            <svg class="ico-on" width="26" height="26" viewBox="0 0 24 24" fill="currentColor">
               <path d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5.91-3c-.49 0-.9.36-.98.85C16.52 14.2 14.47 16 12 16s-4.52-1.8-4.93-4.15a.998.998 0 0 0-.98-.85c-.61 0-1.09.54-1 1.14.49 3 2.89 5.35 5.91 5.78V20c0 .55.45 1 1 1s1-.45 1-1v-2.08c3.02-.43 5.42-2.78 5.91-5.78.1-.6-.39-1.14-1-1.14z"/>
+            </svg>
+            <svg class="ico-off" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="2" y1="2" x2="22" y2="22"></line>
+              <path d="M15 9.34V5a3 3 0 0 0-5.68-1.33"></path>
+              <path d="M9 9v2a3 3 0 0 0 5.12 2.12"></path>
+              <path d="M19 11a7 7 0 0 1-.82 3.29"></path>
+              <path d="M5 11a7 7 0 0 0 11.42 5.42"></path>
+              <line x1="12" y1="18" x2="12" y2="21"></line>
             </svg>
           </button>
           <span class="ctrl-label" id="lbl-mic">麦克风已开</span>
         </div>
         <div class="ctrl-item">
           <button class="ctrl-circle on" id="btn-spk" aria-label="扬声器">
-            <svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor">
+            <svg class="ico-on" width="26" height="26" viewBox="0 0 24 24" fill="currentColor">
               <path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/>
+            </svg>
+            <svg class="ico-off" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="2" y1="2" x2="22" y2="22"></line>
+              <path d="M11 5 6 9H3v6h3l5 4v-5"></path>
+              <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+              <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
             </svg>
           </button>
           <span class="ctrl-label" id="lbl-spk">扬声器已开</span>
         </div>
         <div class="ctrl-item">
           <button class="ctrl-circle on" id="btn-cam" aria-label="摄像头">
-            <svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor">
+            <svg class="ico-on" width="26" height="26" viewBox="0 0 24 24" fill="currentColor">
               <path d="M17 10.5V7c0-.55-.45-1-1-1H4c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h12c.55 0 1-.45 1-1v-3.5l4 4v-11l-4 4z"/>
+            </svg>
+            <svg class="ico-off" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="2" y1="2" x2="22" y2="22"></line>
+              <path d="M10.66 6H15a2 2 0 0 1 2 2v3.34l4-2.34v6l-2.18-1.27"></path>
+              <path d="M16 16a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h1"></path>
             </svg>
           </button>
           <span class="ctrl-label" id="lbl-cam">摄像头已开</span>
         </div>
       </div>
       <div class="ctrl-bottom-row">
+        <div class="ctrl-side-slot">
+          <button class="ctrl-bare-btn" id="btn-blur" aria-label="背景虚化">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="8.5" r="3.2"></circle>
+              <path d="M6.5 19c.7-2.9 2.7-4.5 5.5-4.5s4.8 1.6 5.5 4.5"></path>
+              <line x1="3.5" y1="5.5" x2="5" y2="5.5"></line>
+              <line x1="19" y1="5.5" x2="20.5" y2="5.5"></line>
+              <line x1="3" y1="11.5" x2="4.5" y2="11.5"></line>
+              <line x1="19.5" y1="11.5" x2="21" y2="11.5"></line>
+            </svg>
+          </button>
+        </div>
         <button class="hangup-btn" id="btn-hangup" aria-label="挂断">
-          <svg width="32" height="32" viewBox="0 0 24 24" fill="#fff">
+          <svg width="31" height="31" viewBox="0 0 24 24" fill="#fff">
             <path d="M12 9c-1.6 0-3.15.25-4.6.72v3.1c0 .39-.23.74-.56.9-.98.49-1.87 1.12-2.66 1.85-.18.18-.43.28-.7.28-.28 0-.53-.11-.71-.29L.29 13.08a.956.956 0 0 1-.29-.7c0-.28.11-.53.29-.71C3.34 8.78 7.46 7 12 7s8.66 1.78 11.71 4.67c.18.18.29.43.29.71 0 .28-.11.53-.29.71l-2.48 2.48c-.18.18-.43.29-.71.29-.27 0-.52-.11-.7-.28a11.27 11.27 0 0 0-2.67-1.85.996.996 0 0 1-.56-.9v-3.1C15.15 9.25 13.6 9 12 9z"/>
           </svg>
         </button>
-        <button class="flip-cam-btn" id="btn-flip" aria-label="翻转摄像头">
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M11 19H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h5"/>
-            <path d="M13 5h7a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-5"/>
-            <circle cx="12" cy="12" r="3"/>
-            <path d="m18 22-3-3 3-3"/>
-            <path d="m6 2 3 3-3 3"/>
-          </svg>
-        </button>
+        <div class="ctrl-side-slot">
+          <button class="ctrl-bare-btn" id="btn-flip" aria-label="翻转摄像头">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M11 19H4.5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h2.2l1.3-1.8h4.5"></path>
+              <path d="M13 6h6.5a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-6"></path>
+              <path d="M15.2 12.2a3.2 3.2 0 0 0-5.8-1.8"></path>
+              <polyline points="8.5 8.8 9.2 10.6 11 10.1"></polyline>
+              <path d="M8.8 12.8a3.2 3.2 0 0 0 5.8 1.8"></path>
+              <polyline points="15.5 16.2 14.8 14.4 13 14.9"></polyline>
+            </svg>
+          </button>
+        </div>
       </div>
     </div>
   </section>
 
-  <!-- 5. CALL ENDED -->
+  <!-- 5. ANTI-SPOILER CALL ENDED -->
   <section id="screen-end" class="screen">
     <div class="end-bg" id="end-bg"></div>
     <div class="end-card">
-      <img class="end-avatar" id="end-avatar" src="assets/img/bluey_avatar.png" alt="布鲁伊" />
+      <img class="end-avatar" id="end-avatar" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="" />
       <div class="end-title">通话已结束</div>
-      <div class="end-duration" id="end-duration">通话时长 01:28</div>
-      <button class="end-replay" id="btn-replay">返回重新发起</button>
+      <div class="end-duration" id="end-duration">通话时长 00:00</div>
     </div>
+    <button class="end-back-subtle" id="btn-replay" aria-label="返回">返回</button>
   </section>
 
 </div>
@@ -778,7 +915,13 @@
 (() => {
   const $ = (id) => document.getElementById(id);
   const CFG = window.BLUEY_CALL_CONFIG;
-  let currentScenario = CFG.scenarios[0];
+
+  // 解析 URL 专属直达参数 ?sc=<scenario_id>
+  const lockedScId = new URLSearchParams(location.search).get('sc');
+  const lockedScenario = lockedScId
+    ? CFG.scenarios.find((sc) => sc.id === lockedScId) || null
+    : null;
+  let currentScenario = lockedScenario || CFG.scenarios[0];
 
   // ==================== 1. 注册 PWA 离线 Service Worker ====================
   if ('serviceWorker' in navigator) {
@@ -799,31 +942,81 @@
     $('pill-offline').textContent = '在线模式运行';
   }
 
-  // ==================== 2. 动态挂载动作视频库 ====================
-  const vids = {};
+  // ==================== 2. 按当前场景按需挂载动作视频 ====================
+  let vids = {};
+  let curClip = '';
   const stageEl = $('remote-stage');
-  Object.entries(CFG.videos).forEach(([key, meta], idx) => {
-    const v = document.createElement('video');
-    v.id = `vid-${key}`;
-    v.className = 'remote-vid' + (idx === 0 ? ' visible' : '');
-    v.src = meta.src;
-    v.playsInline = true;
-    v.setAttribute('playsinline', '');
-    v.setAttribute('webkit-playsinline', '');
-    v.muted = true;
-    v.preload = 'auto';
-    if (meta.loop) v.loop = true;
-    if (!meta.loop && meta.endBg) {
-      // 非循环出镜视频播完时把底图切至对应空场景，防止任何移动端浏览器末帧闪黑
-      v.addEventListener('ended', () => {
-        if (!callAborted && curClip === key) {
-          stageEl.style.backgroundImage = `url('${meta.endBg}')`;
-        }
-      });
+  let callActive = false;
+  let callAborted = false;
+
+  function collectScenarioVideoKeys(sc) {
+    const set = new Set();
+    const addIfValid = (k) => { if (k && CFG.videos[k]) set.add(k); };
+    addIfValid(sc.startClip);
+    addIfValid(sc.idleClip || 'idle');
+    addIfValid(sc.exitClip);
+    (sc.steps || []).forEach((s) => {
+      addIfValid(s.clip);
+      addIfValid(s.pauseClip);
+      if (s.midClip && s.midClip.clip) addIfValid(s.midClip.clip);
+      if (Array.isArray(s.midClips)) {
+        s.midClips.forEach((mc) => { if (mc && mc.clip) addIfValid(mc.clip); });
+      }
+      if (s.waveAtMs) addIfValid(s.waveClip || 'wave');
+    });
+    // 沿 nextClip 链展开全部衔接动作
+    const queue = Array.from(set);
+    while (queue.length > 0) {
+      const k = queue.shift();
+      const next = CFG.videos[k] && CFG.videos[k].nextClip;
+      if (next && CFG.videos[next] && !set.has(next)) {
+        set.add(next);
+        queue.push(next);
+      }
     }
-    stageEl.appendChild(v);
-    vids[key] = v;
-  });
+    return Array.from(set);
+  }
+
+  function mountScenarioVideos(sc) {
+    // 清理旧场景视频元素，避免跨场景额外下载与内存占用
+    Object.values(vids).forEach((v) => {
+      try { v.pause(); v.removeAttribute('src'); v.load(); } catch {}
+      v.remove();
+    });
+    vids = {};
+
+    const keys = collectScenarioVideoKeys(sc);
+    const initialClip = sc.startClip || sc.idleClip || keys[0] || '';
+    keys.forEach((key) => {
+      const meta = CFG.videos[key];
+      const v = document.createElement('video');
+      v.id = `vid-${key}`;
+      v.className = 'remote-vid' + (key === initialClip ? ' visible' : '');
+      v.src = meta.src;
+      v.playsInline = true;
+      v.setAttribute('playsinline', '');
+      v.setAttribute('webkit-playsinline', '');
+      v.muted = true;
+      v.preload = 'auto';
+      if (meta.loop) v.loop = true;
+      if (!meta.loop) {
+        v.addEventListener('ended', () => {
+          if (callAborted || !callActive || curClip !== key) return;
+          if (meta.endBg) {
+            // 非循环出镜视频播完时把底图切至对应空场景，防止末帧闪黑，且绝不自动挂断
+            stageEl.style.backgroundImage = `url('${meta.endBg}')`;
+            return;
+          }
+          if (meta.nextClip && vids[meta.nextClip] && key !== currentScenario.exitClip) {
+            setClip(meta.nextClip, true);
+          }
+        });
+      }
+      stageEl.appendChild(v);
+      vids[key] = v;
+    });
+    curClip = initialClip;
+  }
 
   // ==================== 3. Web Audio API 零静音引擎（按 URL 缓存解码） ====================
   let audioCtx = null;
@@ -834,10 +1027,14 @@
   let activeRingNode = null;
   let spkEnabled = true;
 
+  function getRingAudioUrl(sc) {
+    return (sc && sc.ringAudio) || CFG.sfx.ring;
+  }
+
   function collectScenarioUrls(sc) {
-    const set = new Set([CFG.sfx.ring, CFG.sfx.conn, CFG.sfx.hang]);
+    const set = new Set([getRingAudioUrl(sc), CFG.sfx.conn, CFG.sfx.hang]);
     if (sc.previewAudio) set.add(sc.previewAudio);
-    sc.steps.forEach((s) => {
+    (sc.steps || []).forEach((s) => {
       if (s.audio) set.add(s.audio);
       if (s.replyAudio) set.add(s.replyAudio);
     });
@@ -852,14 +1049,15 @@
       if (rawAudioBytes[url]) return;
       try {
         const resp = await fetch(url);
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
         rawAudioBytes[url] = await resp.arrayBuffer();
       } catch (e) {
         console.error('音频拉取失败:', url, e);
       }
     }));
     const okCnt = urls.filter((u) => !!rawAudioBytes[u]).length;
-    $('pill-audio').textContent = `全部 ${okCnt} 条语音已加载`;
-    $('pill-audio').classList.add('ok');
+    $('pill-audio').textContent = `已加载 ${okCnt}/${urls.length} 条语音`;
+    if (okCnt > 0) $('pill-audio').classList.add('ok');
   }
 
   async function ensureAudioUnlocked() {
@@ -877,7 +1075,11 @@
     const urls = collectScenarioUrls(currentScenario);
     await Promise.all(urls.map(async (url) => {
       if (!audioBuffers[url] && rawAudioBytes[url]) {
-        audioBuffers[url] = await audioCtx.decodeAudioData(rawAudioBytes[url].slice(0));
+        try {
+          audioBuffers[url] = await audioCtx.decodeAudioData(rawAudioBytes[url].slice(0));
+        } catch (e) {
+          console.error('音频解码失败:', url, e);
+        }
       }
     }));
   }
@@ -898,7 +1100,8 @@
 
   function startRingSound() {
     stopRingSound();
-    const buf = audioBuffers[CFG.sfx.ring];
+    const ringUrl = getRingAudioUrl(currentScenario);
+    const buf = audioBuffers[ringUrl] || audioBuffers[CFG.sfx.ring];
     if (!audioCtx || !buf) return;
     if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
     const src = audioCtx.createBufferSource();
@@ -940,30 +1143,56 @@
   // ==================== 4. 场景切换与界面同步 ====================
   function selectScenario(sc) {
     currentScenario = sc;
-    const name = sc.callerName || '布鲁伊';
-    const av = sc.avatar || 'assets/img/bluey_avatar.png';
-    const bg = sc.baseBg || 'assets/img/bluey_call_base_9x16.png';
+    const name = sc.callerName || '好友';
+    const kidName = sc.kidName || '霍曦';
+    const av = sc.avatar || '';
+    const baseBg = sc.baseBg || '';
+    const startBg = sc.startBg || baseBg;
+
+    document.title = `${name} · 微信视频通话`;
+    const touchIcon = $('apple-touch-icon');
+    if (touchIcon && av) touchIcon.href = av;
 
     $('prep-avatar').src = av;
+    $('prep-avatar').alt = name;
     $('ring-avatar').src = av;
+    $('ring-avatar').alt = name;
     $('end-avatar').src = av;
+    $('end-avatar').alt = name;
+
     $('ring-name').textContent = name;
     $('prep-title').textContent = `${name} · 微信视频来电`;
+    $('prep-sub').textContent = `建议在浏览器菜单点「添加到桌面」离线保存，外出断网也能全屏打开。先点试听确认有声，再点发起递给${kidName}！`;
     $('btn-delay-call').textContent = `3 秒后${name}打来电话（推荐）`;
     $('btn-test-sound').textContent = `点此试听${name}声音（检查音量）`;
-    $('ring-bg').style.backgroundImage = `url('${bg}')`;
-    $('end-bg').style.backgroundImage = `url('${bg}')`;
-    stageEl.style.backgroundImage = `url('${bg}')`;
+
+    $('ring-bg').style.backgroundImage = baseBg ? `url('${baseBg}')` : 'none';
+    $('end-bg').style.backgroundImage = baseBg ? `url('${baseBg}')` : 'none';
+    stageEl.style.backgroundImage = startBg ? `url('${startBg}')` : 'none';
+
+    const ringMusicWrap = $('ring-music-wrap');
+    if (sc.ringTitle) {
+      $('ring-music-title').textContent = sc.ringTitle;
+      ringMusicWrap.classList.add('show');
+    } else {
+      $('ring-music-title').textContent = '';
+      ringMusicWrap.classList.remove('show');
+    }
 
     document.querySelectorAll('.sc-chip').forEach((el) => {
       el.classList.toggle('active', el.dataset.id === sc.id);
     });
+
+    mountScenarioVideos(sc);
     prefetchScenarioAudio(sc);
   }
 
-  // >= 2 个主题时自动在准备页展示主题切换胶囊
+  // 非 ?sc= 锁定且 >= 2 个主题时，在准备页展示主题切换胶囊
   const pickerEl = $('scenario-picker');
-  if (CFG.scenarios.length > 1) {
+  if (lockedScenario) {
+    pickerEl.classList.remove('show');
+    pickerEl.style.display = 'none';
+  } else if (CFG.scenarios.length > 1) {
     pickerEl.classList.add('show');
     CFG.scenarios.forEach((sc) => {
       const btn = document.createElement('button');
@@ -989,7 +1218,6 @@
     Object.entries(screens).forEach(([k, el]) => el.classList.toggle('active', k === name));
   }
 
-  let curClip = 'idle';
   function setClip(name, resetTime = false) {
     if (!vids[name]) return;
     if (resetTime) {
@@ -1001,19 +1229,28 @@
     if (curClip === name) return;
     Object.entries(vids).forEach(([k, v]) => v.classList.toggle('visible', k === name));
     curClip = name;
+    // 离开开场专属动作并进入循环常规镜头后，同步底图回常规底图防闪回侧背
+    const sc = currentScenario;
+    const meta = CFG.videos[name];
+    if (sc && sc.startBg && sc.baseBg && name !== sc.startClip && meta && meta.loop) {
+      stageEl.style.backgroundImage = `url('${sc.baseBg}')`;
+    }
   }
 
-  // ==================== 6. 前置摄像头（非阻塞 3.5s 超时防桌面卡死） ====================
+  // ==================== 6. 前置摄像头（非阻塞 3.5s 超时，同步来电页与通话小窗） ====================
   let camStream = null;
   let facingMode = 'user';
   let camEnabled = true;
   let micEnabled = true;
+  let blurDecorOn = false;
   const selfCamEl = $('self-cam');
+  const ringCamEl = $('ring-cam');
 
   async function initCamera(mode = 'user') {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       $('pill-cam').textContent = '当前环境不支持摄像头';
       $('self-cam-off').classList.add('show');
+      ringCamEl.classList.remove('ready');
       return false;
     }
     try {
@@ -1026,9 +1263,16 @@
         req,
         new Promise((_, rej) => setTimeout(() => rej(new Error('cam_timeout')), 3500))
       ]);
+      const isRear = mode !== 'user';
       selfCamEl.srcObject = camStream;
-      selfCamEl.classList.toggle('rear', mode !== 'user');
-      await selfCamEl.play().catch(() => {});
+      selfCamEl.classList.toggle('rear', isRear);
+      ringCamEl.srcObject = camStream;
+      ringCamEl.classList.toggle('rear', isRear);
+      await Promise.all([
+        selfCamEl.play().catch(() => {}),
+        ringCamEl.play().catch(() => {}),
+      ]);
+      ringCamEl.classList.add('ready');
       $('self-cam-off').classList.remove('show');
       $('pill-cam').textContent = '前置摄像头已就绪';
       $('pill-cam').classList.add('ok');
@@ -1036,12 +1280,16 @@
     } catch (e) {
       $('pill-cam').textContent = '未检测到摄像头（不影响接听）';
       $('self-cam-off').classList.add('show');
+      ringCamEl.classList.remove('ready');
       return false;
     }
   }
 
   async function unlockAllAndPrep() {
     await ensureAudioUnlocked();
+    camEnabled = true;
+    $('btn-cam').classList.add('on');
+    $('lbl-cam').textContent = '摄像头已开';
     try {
       const el = document.documentElement;
       if (el.requestFullscreen) el.requestFullscreen().catch(() => {});
@@ -1049,7 +1297,7 @@
     } catch {}
     Object.entries(vids).forEach(([k, v]) => {
       if (CFG.videos[k] && !CFG.videos[k].loop) {
-        // 非循环出镜视频只解锁播放权限并停回首帧
+        // 非循环过渡/出镜视频只解锁播放权限并停回首帧
         v.play().then(() => { v.pause(); try { v.currentTime = 0; } catch {} }).catch(() => {});
       } else {
         v.play().catch(() => {});
@@ -1059,8 +1307,6 @@
   }
 
   // ==================== 7. 通话时间线、3 秒按钮自动隐藏与信号卡顿 ====================
-  let callActive = false;
-  let callAborted = false;
   let callSeconds = 0;
   let timerId = null;
   let vibTimer = null;
@@ -1117,6 +1363,10 @@
 
   function triggerIncomingCall() {
     showScreen('ring');
+    if (camStream && camEnabled) {
+      ringCamEl.play().catch(() => {});
+      ringCamEl.classList.add('ready');
+    }
     startRingSound();
     if (navigator.vibrate) {
       navigator.vibrate([450, 350, 450, 1200]);
@@ -1147,7 +1397,7 @@
     ];
     glitches.forEach(([ms, cls, freezeVid]) => {
       addTimer(() => {
-        if (callAborted) return;
+        if (callAborted || !vids[curClip]) return;
         stageEl.className = cls;
         scan.classList.toggle('on', !!cls);
         if (freezeVid) vids[curClip].pause();
@@ -1156,7 +1406,7 @@
     });
 
     if (step.waveAtMs) {
-      addTimer(() => { if (!callAborted) setClip('wave', true); }, step.waveAtMs);
+      addTimer(() => { if (!callAborted) setClip(step.waveClip || 'wave', true); }, step.waveAtMs);
     }
     if (step.promptHangupAtMs) {
       addTimer(() => {
@@ -1177,15 +1427,17 @@
     lockControlsVisible = false;
     callSeconds = 0;
     const sc = currentScenario;
+    const initialBg = sc.startBg || sc.baseBg || '';
+    const initialClip = sc.startClip || sc.idleClip || 'idle';
 
     $('call-timer').textContent = '连接中…';
     $('net-toast').classList.remove('show');
     $('btn-hangup').classList.remove('prompt-hangup');
     stageEl.className = '';
-    stageEl.style.backgroundImage = `url('${sc.baseBg || 'assets/img/bluey_call_base_9x16.png'}')`;
+    stageEl.style.backgroundImage = initialBg ? `url('${initialBg}')` : 'none';
     $('glitch-scanlines').classList.remove('on');
     showCaption('');
-    setClip('idle', true);
+    setClip(initialClip, true);
     showScreen('call');
     showChromeAndScheduleHide(3000);
 
@@ -1202,12 +1454,22 @@
     // 按当前场景配置依次演绎全部对话轮次
     for (const step of sc.steps) {
       if (callAborted) return;
-      setClip(step.clip || 'talk', true);
+      const targetClip = step.clip || sc.idleClip || 'talk';
+      const shouldReset = (targetClip !== curClip) || !(CFG.videos[targetClip] && CFG.videos[targetClip].loop);
+      setClip(targetClip, shouldReset);
       showCaption(step.caption || '');
 
-      if (step.midClip) {
-        addTimer(() => { if (!callAborted) setClip(step.midClip.clip, true); }, step.midClip.atMs);
-      }
+      const stepMidTimers = [];
+      const mids = Array.isArray(step.midClips)
+        ? step.midClips
+        : (step.midClip ? [step.midClip] : []);
+      mids.forEach((mc) => {
+        if (mc && mc.clip && typeof mc.atMs === 'number') {
+          const tid = addTimer(() => { if (!callAborted) setClip(mc.clip, true); }, mc.atMs);
+          stepMidTimers.push(tid);
+        }
+      });
+
       if (step.signalGlitch) {
         runSignalGlitchVisual(step);
       } else if (step.promptHangupAtMs) {
@@ -1229,21 +1491,25 @@
         await playVoiceUrlAsync(step.replyAudio);
         if (callAborted) return;
       }
+      // 防止本步音频提前结束时残余 midClips 跨步误切
+      stepMidTimers.forEach(clearTimeout);
+
       if (step.pauseAfterMs > 0) {
-        setClip('idle');
+        const pauseTarget = step.pauseClip || sc.idleClip || 'idle';
+        setClip(pauseTarget);
         showCaption('');
         await sleep(step.pauseAfterMs);
         if (callAborted) return;
       }
     }
 
-    // 结尾：播放布鲁伊挥手跑出镜头动画，留空沙发 + 弹回底部红色挂断键，等待霍曦自己挂断！
+    // 结尾：播放离场动作定格空背景 + 锁定显示脉动红挂断键，绝不自动挂断，等待孩子亲手点击
     showCaption('');
     lockControlsVisible = true;
     clearChromeTimer();
     setChromeHidden(false);
     $('btn-hangup').classList.add('prompt-hangup');
-    if (sc.exitClip && vids[sc.exitClip]) {
+    if (sc.exitClip && vids[sc.exitClip] && curClip !== sc.exitClip) {
       setClip(sc.exitClip, true);
     }
     addTimer(() => { if (!callAborted) $('net-toast').classList.remove('show'); }, 2200);
@@ -1271,7 +1537,13 @@
     showScreen('end');
   }
 
-  // ==================== 8. 按钮与点屏显隐交互 ====================
+  function backToPrep() {
+    clearAllTimers();
+    callSeconds = 0;
+    showScreen('prep');
+  }
+
+  // ==================== 8. 按钮、防露馅长按与点屏显隐交互 ====================
   $('btn-test-sound').addEventListener('click', async () => {
     await ensureAudioUnlocked();
     stopVoice();
@@ -1290,13 +1562,26 @@
   });
 
   $('btn-accept').addEventListener('click', () => startCallScript());
-  $('btn-decline').addEventListener('click', () => finishCall('已拒绝通话'));
+  $('btn-decline').addEventListener('click', () => finishCall('已挂断'));
   $('btn-hangup').addEventListener('click', () => finishCall('通话已结束'));
-  $('btn-replay').addEventListener('click', () => {
-    clearAllTimers();
-    callSeconds = 0;
-    showScreen('prep');
+  $('btn-replay').addEventListener('click', backToPrep);
+
+  // 结束页支持长按头像 1.2 秒返回准备页（家长暗门，防止孩子看到大返回按钮露馅）
+  let endPressTimer = null;
+  const endAvatarEl = $('end-avatar');
+  const cancelEndPress = () => {
+    if (endPressTimer) { clearTimeout(endPressTimer); endPressTimer = null; }
+  };
+  endAvatarEl.addEventListener('pointerdown', () => {
+    cancelEndPress();
+    endPressTimer = setTimeout(() => {
+      endPressTimer = null;
+      backToPrep();
+    }, 1200);
   });
+  endAvatarEl.addEventListener('pointerup', cancelEndPress);
+  endAvatarEl.addEventListener('pointercancel', cancelEndPress);
+  endAvatarEl.addEventListener('pointerleave', cancelEndPress);
 
   // 点通话屏幕空白区切换按钮显示/隐藏；点底部按钮时刷新 3 秒倒计时
   screens.call.addEventListener('click', (e) => {
@@ -1332,6 +1617,10 @@
     $('self-cam-off').textContent = '摄像头已关闭';
     $('self-cam-off').classList.toggle('show', !camEnabled);
     if (camStream) camStream.getVideoTracks().forEach(t => { t.enabled = camEnabled; });
+  });
+  $('btn-blur').addEventListener('click', () => {
+    blurDecorOn = !blurDecorOn;
+    $('btn-blur').classList.toggle('active', blurDecorOn);
   });
   $('btn-flip').addEventListener('click', async () => {
     facingMode = (facingMode === 'user') ? 'environment' : 'user';
