@@ -1517,6 +1517,7 @@
 
   function finishCall(reason = '通话已结束') {
     if (!callActive && !screens.ring.classList.contains('active')) return;
+    const wasConnected = callActive;
     callActive = false;
     callAborted = true;
     lockControlsVisible = false;
@@ -1533,7 +1534,7 @@
 
     playOneShotUrl(CFG.sfx.hang);
     document.querySelector('.end-title').textContent = reason;
-    $('end-duration').textContent = callSeconds > 0 ? `通话时长 ${fmtTime(callSeconds)}` : '未接通';
+    $('end-duration').textContent = wasConnected ? `通话时长 ${fmtTime(callSeconds)}` : '未接通';
     showScreen('end');
   }
 

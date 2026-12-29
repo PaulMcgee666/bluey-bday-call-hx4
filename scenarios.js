@@ -156,7 +156,7 @@ window.BLUEY_CALL_CONFIG = {
         },
         {
           clip: 'tiga_talk_steady',
-          midClips: [{ atMs: 6500, clip: 'tiga_idle_attentive' }],
+          midClips: [{ atMs: 6600, clip: 'tiga_idle_attentive' }],
           pauseClip: 'tiga_idle_attentive',
           audio: 'assets/audio/tiga_dyc/line_03_lead.mp3',
           caption: '听起来很不错。邓亦宸，我还听说，你心里一直有点担心，如果有一天幼儿园里发生了地震，该怎么办，对吗？',
@@ -172,8 +172,8 @@ window.BLUEY_CALL_CONFIG = {
         {
           clip: 'tiga_talk_instruct',
           midClips: [
-            { atMs: 11500, clip: 'tiga_hero_oath' },
-            { atMs: 17500, clip: 'tiga_hero_beam' },
+            { atMs: 16500, clip: 'tiga_hero_oath' },
+            { atMs: 20200, clip: 'tiga_hero_beam' },
           ],
           pauseClip: 'tiga_idle_calm',
           audio: 'assets/audio/tiga_dyc/line_05_protect.mp3',
@@ -196,10 +196,9 @@ window.BLUEY_CALL_CONFIG = {
         },
         {
           clip: 'tiga_red_farewell',
-          midClips: [{ atMs: 14750, clip: 'tiga_fly_away' }],
           audio: 'assets/audio/tiga_dyc/line_08_bye_fly.mp3',
           caption: '先聊到这里吧，邓亦宸。我是通过飞燕号的摄像头在和你通话，我这里没有挂断电话的按钮，只能先走了。等我飞走后，就拜托你帮我按下屏幕下面那个红色的按钮，把电话挂掉吧。要一直做勇敢的孩子，我们下次再见——',
-          promptHangupAtMs: 9500,
+          promptHangupAtMs: 11700,
           pauseAfterMs: 0,
         },
       ],
