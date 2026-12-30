@@ -357,10 +357,12 @@
     height: 100%;
     object-fit: cover;
     opacity: 0;
+    z-index: 1;
     pointer-events: none;
     will-change: opacity, transform;
   }
   .remote-vid.visible { opacity: 1; z-index: 2; }
+  .remote-vid.incoming { opacity: 1; z-index: 3; }
 
   .call-scrim-top {
     position: absolute;
@@ -1218,22 +1220,60 @@
     Object.entries(screens).forEach(([k, el]) => el.classList.toggle('active', k === name));
   }
 
+  let clipSwitchSeq = 0;
+
   function setClip(name, resetTime = false) {
-    if (!vids[name]) return;
-    if (resetTime) {
-      try { vids[name].currentTime = 0; } catch {}
+    const nextVid = vids[name];
+    if (!nextVid) return;
+    if (curClip === name && !resetTime) {
+      if (nextVid.paused) nextVid.play().catch(() => {});
+      return;
     }
-    if (vids[name].paused) {
-      vids[name].play().catch(() => {});
-    }
-    if (curClip === name) return;
-    Object.entries(vids).forEach(([k, v]) => v.classList.toggle('visible', k === name));
+
+    const seq = ++clipSwitchSeq;
+    const prevName = curClip;
     curClip = name;
-    // 离开开场专属动作并进入循环常规镜头后，同步底图回常规底图防闪回侧背
-    const sc = currentScenario;
-    const meta = CFG.videos[name];
-    if (sc && sc.startBg && sc.baseBg && name !== sc.startClip && meta && meta.loop) {
-      stageEl.style.backgroundImage = `url('${sc.baseBg}')`;
+
+    const finishSwap = () => {
+      if (seq !== clipSwitchSeq) return;
+      Object.entries(vids).forEach(([k, v]) => {
+        v.classList.remove('incoming');
+        v.classList.toggle('visible', k === name);
+        // 切离非循环动作时暂停并预归零，确保下次切入零延迟
+        if (k !== name && CFG.videos[k] && !CFG.videos[k].loop && !v.paused) {
+          try { v.pause(); v.currentTime = 0; } catch {}
+        }
+      });
+      const sc = currentScenario;
+      const meta = CFG.videos[name];
+      if (sc && sc.startBg && sc.baseBg && name !== sc.startClip && meta && meta.loop) {
+        stageEl.style.backgroundImage = `url('${sc.baseBg}')`;
+      }
+    };
+
+    // 双缓冲无闪切：先让新视频叠在顶层起播并等首帧上屏，再隐藏底层旧视频，杜绝安卓重置首帧黑闪/卡顿
+    if (resetTime) {
+      try { nextVid.currentTime = 0; } catch {}
+    }
+    if (prevName && vids[prevName] && prevName !== name) {
+      nextVid.classList.add('incoming');
+    } else {
+      nextVid.classList.add('visible');
+    }
+
+    const playPromise = nextVid.play();
+    if (playPromise && typeof playPromise.catch === 'function') {
+      playPromise.catch(() => {});
+    }
+
+    if (typeof nextVid.requestVideoFrameCallback === 'function') {
+      let done = false;
+      const guard = setTimeout(() => { if (!done) { done = true; finishSwap(); } }, 110);
+      nextVid.requestVideoFrameCallback(() => {
+        if (!done) { done = true; clearTimeout(guard); finishSwap(); }
+      });
+    } else {
+      requestAnimationFrame(() => requestAnimationFrame(finishSwap));
     }
   }
 
@@ -1496,7 +1536,11 @@
 
       if (step.pauseAfterMs > 0) {
         const pauseTarget = step.pauseClip || sc.idleClip || 'idle';
-        setClip(pauseTarget);
+        const curMeta = CFG.videos[curClip];
+        const letTransitionFinish = curMeta && !curMeta.loop && curMeta.nextClip === pauseTarget && vids[curClip] && !vids[curClip].ended;
+        if (!letTransitionFinish) {
+          setClip(pauseTarget);
+        }
         showCaption('');
         await sleep(step.pauseAfterMs);
         if (callAborted) return;
