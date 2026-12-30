@@ -1,65 +1,17 @@
-/* Offline-first Service Worker with full HTTP Range (206 Partial Content) support for Android/OPPO offline <video> playback! */
-const CACHE_NAME = 'bluey-call-hx4-v9';
-const PRECACHE_URLS = [
+/* Network-First HTML/JS + On-Demand Offline Media Cache with HTTP Range (206) support for OPPO/Android */
+const CACHE_NAME = 'bluey-call-hx4-v10';
+const CORE_SHELL_URLS = [
   './',
   './index.html',
   './scenarios.js',
   './manifest.json',
-  './assets/audio/bday4/line_01_hello.mp3',
-  './assets/audio/bday4/line_02_mall.mp3',
-  './assets/audio/bday4/line_03a_food.mp3',
-  './assets/audio/bday4/line_03b_toys.mp3',
-  './assets/audio/bday4/line_03c_spec.mp3',
-  './assets/audio/bday4/line_04_bday.mp3',
-  './assets/audio/bday4/line_05a_bingo.mp3',
-  './assets/audio/bday4/line_05b_reply.mp3',
-  './assets/audio/bday4/line_06_byeexit.mp3',
-  './assets/audio/sfx_connect.mp3',
-  './assets/audio/sfx_hangup.mp3',
-  './assets/audio/sfx_ringtone.mp3',
-  './assets/audio/tiga_dyc/line_00_pilot.mp3',
-  './assets/audio/tiga_dyc/line_01_open.mp3',
-  './assets/audio/tiga_dyc/line_02_reassure.mp3',
-  './assets/audio/tiga_dyc/line_03_protect.mp3',
-  './assets/audio/tiga_dyc/line_04a_fist.mp3',
-  './assets/audio/tiga_dyc/line_04b_power.mp3',
-  './assets/audio/tiga_dyc/line_05_red_bye.mp3',
-  './assets/audio/tiga_dyc/sfx_ring_tiga_op.mp3',
-  './assets/img/bluey_avatar.png',
-  './assets/img/bluey_call_base_9x16.png',
-  './assets/img/bluey_call_empty_9x16.png',
-  './assets/img/tiga_avatar.png',
-  './assets/img/tiga_field_back_9x16.png',
-  './assets/img/tiga_field_blue_9x16.png',
-  './assets/img/tiga_field_empty_9x16.png',
-  './assets/img/tiga_field_fist_9x16.png',
-  './assets/img/tiga_field_red_9x16.png',
-  './assets/video/clip_exit_sofa.mp4',
-  './assets/video/clip_idle_listen.mp4',
-  './assets/video/clip_talk_curious.mp4',
-  './assets/video/clip_talk_excited.mp4',
-  './assets/video/clip_talk_happy.mp4',
-  './assets/video/clip_talk_wave.mp4',
-  './assets/video/clip_tiga_v2_back_hover.mp4',
-  './assets/video/clip_tiga_v2_blue_stand.mp4',
-  './assets/video/clip_tiga_v2_blue_to_red.mp4',
-  './assets/video/clip_tiga_v2_demo_protect.mp4',
-  './assets/video/clip_tiga_v2_fist_back.mp4',
-  './assets/video/clip_tiga_v2_fist_hold.mp4',
-  './assets/video/clip_tiga_v2_fly_away.mp4',
-  './assets/video/clip_tiga_v2_hero_beam.mp4',
-  './assets/video/clip_tiga_v2_open_turn.mp4',
-  './assets/video/clip_tiga_v2_red_stand.mp4',
-  './assets/video/clip_tiga_v2_red_wave_once.mp4',
-  './assets/video/clip_tiga_v2_talk_nod.mp4',
-  './assets/video/clip_tiga_v2_walk_in_fist.mp4',
-  './assets/video/clip_turn_bingo.mp4',
 ];
 
 self.addEventListener('install', (event) => {
+  // 仅预缓存极小核心外壳 (<80KB)，0.2 秒闪电激活，彻底杜绝大媒体包阻塞导致手机卡死旧缓存
   event.waitUntil(
     caches.open(CACHE_NAME)
-      .then((cache) => cache.addAll(PRECACHE_URLS))
+      .then((cache) => cache.addAll(CORE_SHELL_URLS.map((u) => new Request(u, { cache: 'reload' }))))
       .then(() => self.skipWaiting())
   );
 });
@@ -92,8 +44,37 @@ async function buildRangeResponse(request, fullResponse) {
   return new Response(sliced, { status: 206, statusText: 'Partial Content', headers });
 }
 
+function isCoreTextRequest(request) {
+  if (request.mode === 'navigate') return true;
+  const url = new URL(request.url);
+  return url.pathname.endsWith('/') ||
+    url.pathname.endsWith('.html') ||
+    url.pathname.endsWith('.js') ||
+    url.pathname.endsWith('.json');
+}
+
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
+
+  // HTML / JS / JSON 永远走 Network-First：有网必拉最新版本，断网才回退离线缓存
+  if (isCoreTextRequest(event.request)) {
+    event.respondWith((async () => {
+      const cache = await caches.open(CACHE_NAME);
+      try {
+        const netResp = await fetch(event.request, { cache: 'no-cache' });
+        if (netResp && netResp.status === 200) {
+          cache.put(event.request, netResp.clone()).catch(() => {});
+        }
+        return netResp;
+      } catch (err) {
+        const cached = await cache.match(event.request, { ignoreSearch: true });
+        return cached || new Response('Offline', { status: 503 });
+      }
+    })());
+    return;
+  }
+
+  // 音视频与图片走 Cache-First + Range 206，命中即离线秒播，未命中拉取后自动写入当前版本离线包
   event.respondWith((async () => {
     const cache = await caches.open(CACHE_NAME);
     const cached = await cache.match(event.request, { ignoreSearch: true });
@@ -101,9 +82,13 @@ self.addEventListener('fetch', (event) => {
       return buildRangeResponse(event.request, cached.clone());
     }
     try {
-      const netResp = await fetch(event.request);
+      // 对带 Range 的视频首次请求，先拉完整体写入离线缓存再按 Range 返回，保证后续断网也能全片拖拽/播放
+      const isRange = event.request.headers.has('range');
+      const fullReq = isRange ? new Request(event.request.url, { mode: event.request.mode, credentials: event.request.credentials }) : event.request;
+      const netResp = await fetch(fullReq);
       if (netResp && netResp.status === 200) {
-        cache.put(event.request, netResp.clone()).catch(() => {});
+        cache.put(fullReq, netResp.clone()).catch(() => {});
+        return isRange ? buildRangeResponse(event.request, netResp) : netResp;
       }
       return netResp;
     } catch (err) {

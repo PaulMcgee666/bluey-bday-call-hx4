@@ -925,11 +925,22 @@
     : null;
   let currentScenario = lockedScenario || CFG.scenarios[0];
 
-  // ==================== 1. 注册 PWA 离线 Service Worker ====================
+  // ==================== 1. 注册 PWA 离线 Service Worker（闪电更新，不卡旧缓存） ====================
+  const APP_VER = CFG.appVersion || 'v10';
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js').then((reg) => {
+    let swReloading = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (swReloading || callActive || screens.ring.classList.contains('active')) return;
+      const key = `sw_reloaded_${APP_VER}`;
+      if (sessionStorage.getItem(key)) return;
+      sessionStorage.setItem(key, '1');
+      swReloading = true;
+      location.reload();
+    });
+    navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then((reg) => {
+      reg.update().catch(() => {});
       const markReady = () => {
-        $('pill-offline').textContent = '离线包已就绪（断网可播）';
+        $('pill-offline').textContent = `${APP_VER} 离线就绪`;
         $('pill-offline').classList.add('ok');
       };
       if (reg.active) markReady();
@@ -938,10 +949,10 @@
         if (sw) sw.addEventListener('statechange', () => { if (sw.state === 'activated') markReady(); });
       });
     }).catch(() => {
-      $('pill-offline').textContent = '在线模式运行';
+      $('pill-offline').textContent = `${APP_VER} 在线模式`;
     });
   } else {
-    $('pill-offline').textContent = '在线模式运行';
+    $('pill-offline').textContent = `${APP_VER} 在线模式`;
   }
 
   // ==================== 2. 按当前场景按需挂载动作视频 ====================
@@ -954,6 +965,10 @@
   function collectScenarioVideoKeys(sc) {
     const set = new Set();
     const addIfValid = (k) => { if (k && CFG.videos[k]) set.add(k); };
+    if (sc.masterVideo) {
+      addIfValid(sc.masterVideo);
+      return Array.from(set);
+    }
     addIfValid(sc.startClip);
     addIfValid(sc.idleClip || 'idle');
     addIfValid(sc.exitClip);
@@ -988,7 +1003,7 @@
     vids = {};
 
     const keys = collectScenarioVideoKeys(sc);
-    const initialClip = sc.startClip || sc.idleClip || keys[0] || '';
+    const initialClip = sc.masterVideo || sc.startClip || sc.idleClip || keys[0] || '';
     keys.forEach((key) => {
       const meta = CFG.videos[key];
       const v = document.createElement('video');
@@ -1004,9 +1019,10 @@
       if (!meta.loop) {
         v.addEventListener('ended', () => {
           if (callAborted || !callActive || curClip !== key) return;
-          if (meta.endBg) {
-            // 非循环出镜视频播完时把底图切至对应空场景，防止末帧闪黑，且绝不自动挂断
-            stageEl.style.backgroundImage = `url('${meta.endBg}')`;
+          const endBgUrl = meta.endBg || sc.endBg;
+          if (endBgUrl) {
+            // 非循环一镜到底/出镜视频播完时把底图切至对应空场景，防止末帧闪黑，且绝不自动挂断
+            stageEl.style.backgroundImage = `url('${endBgUrl}')`;
             return;
           }
           if (meta.nextClip && vids[meta.nextClip] && key !== currentScenario.exitClip) {
@@ -1018,6 +1034,11 @@
       vids[key] = v;
     });
     curClip = initialClip;
+
+    // 后台静默把当前场景主视频写入离线缓存（单条 ~7.7MB，OPPO 断网也能秒播）
+    if (sc.masterVideo && CFG.videos[sc.masterVideo]) {
+      fetch(CFG.videos[sc.masterVideo].src).catch(() => {});
+    }
   }
 
   // ==================== 3. Web Audio API 零静音引擎（按 URL 缓存解码） ====================
@@ -1036,6 +1057,7 @@
   function collectScenarioUrls(sc) {
     const set = new Set([getRingAudioUrl(sc), CFG.sfx.conn, CFG.sfx.hang]);
     if (sc.previewAudio) set.add(sc.previewAudio);
+    if (sc.masterAudio) set.add(sc.masterAudio);
     (sc.steps || []).forEach((s) => {
       if (s.audio) set.add(s.audio);
       if (s.replyAudio) set.add(s.replyAudio);
@@ -1468,7 +1490,7 @@
     callSeconds = 0;
     const sc = currentScenario;
     const initialBg = sc.startBg || sc.baseBg || '';
-    const initialClip = sc.startClip || sc.idleClip || 'idle';
+    const initialClip = sc.masterVideo || sc.startClip || sc.idleClip || 'idle';
 
     $('call-timer').textContent = '连接中…';
     $('net-toast').classList.remove('show');
@@ -1477,7 +1499,18 @@
     stageEl.style.backgroundImage = initialBg ? `url('${initialBg}')` : 'none';
     $('glitch-scanlines').classList.remove('on');
     showCaption('');
-    setClip(initialClip, true);
+    if (sc.masterVideo && vids[sc.masterVideo]) {
+      // 一镜到底模式：先停在首帧 0s 显示接通，等接通音完毕后与总母带音轨同帧开播！
+      const mv = vids[sc.masterVideo];
+      try { mv.pause(); mv.currentTime = 0; } catch {}
+      Object.entries(vids).forEach(([k, v]) => {
+        v.classList.remove('incoming');
+        v.classList.toggle('visible', k === sc.masterVideo);
+      });
+      curClip = sc.masterVideo;
+    } else {
+      setClip(initialClip, true);
+    }
     showScreen('call');
     showChromeAndScheduleHide(3000);
 
@@ -1491,7 +1524,54 @@
       $('call-timer').textContent = fmtTime(callSeconds);
     }, 1000);
 
-    // 按当前场景配置依次演绎全部对话轮次
+    // ===== 分支 A：电影级唯一一镜到底模式（全程 1 个 <video>，物理 0 闪屏 / 0 假帧 / 0 抽帧）=====
+    if (sc.masterVideo && sc.masterAudio && vids[sc.masterVideo]) {
+      const mv = vids[sc.masterVideo];
+      try { mv.currentTime = 0; } catch {}
+      mv.play().catch(() => {});
+
+      const startAudioCtxT = audioCtx ? audioCtx.currentTime : 0;
+      const startWallMs = performance.now();
+      const caps = Array.isArray(sc.timelineCaptions) ? sc.timelineCaptions : [];
+      let hangupShown = false;
+
+      const syncId = setInterval(() => {
+        if (callAborted || !callActive) { clearInterval(syncId); return; }
+        const elapsedSec = audioCtx ? (audioCtx.currentTime - startAudioCtxT) : ((performance.now() - startWallMs) / 1000);
+        const elapsedMs = elapsedSec * 1000;
+        // 仅在偏差超过 0.22s 且视频尚未播完时微校准，杜绝任何声画漂移
+        if (!mv.ended && mv.duration && elapsedSec < mv.duration - 0.35 && Math.abs(mv.currentTime - elapsedSec) > 0.22) {
+          try { mv.currentTime = elapsedSec; } catch {}
+        }
+        const hit = caps.find((c) => elapsedMs >= c.startMs && elapsedMs <= c.endMs);
+        showCaption(hit ? hit.text : '');
+        if (!hangupShown && sc.promptHangupAtMs && elapsedMs >= sc.promptHangupAtMs) {
+          hangupShown = true;
+          lockControlsVisible = true;
+          clearChromeTimer();
+          setChromeHidden(false);
+          $('btn-hangup').classList.add('prompt-hangup');
+        }
+      }, 200);
+      pendingTimers.push(syncId);
+
+      await playVoiceUrlAsync(sc.masterAudio);
+      clearInterval(syncId);
+      if (callAborted) return;
+
+      // 播完后定格空旷野外山谷 + 锁定脉动红键，绝不自动挂断，等孩子亲手点击
+      showCaption('');
+      lockControlsVisible = true;
+      clearChromeTimer();
+      setChromeHidden(false);
+      $('btn-hangup').classList.add('prompt-hangup');
+      if (sc.endBg) {
+        stageEl.style.backgroundImage = `url('${sc.endBg}')`;
+      }
+      return;
+    }
+
+    // ===== 分支 B：多段动作复用模式（如布鲁伊）=====
     for (const step of sc.steps) {
       if (callAborted) return;
       const targetClip = step.clip || sc.idleClip || 'talk';
