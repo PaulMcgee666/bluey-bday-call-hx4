@@ -1010,6 +1010,9 @@
       v.id = `vid-${key}`;
       v.className = 'remote-vid' + (key === initialClip ? ' visible' : '');
       v.src = meta.src;
+      if (sc.masterVideo === key && (sc.startBg || sc.baseBg)) {
+        v.poster = sc.startBg || sc.baseBg;
+      }
       v.playsInline = true;
       v.setAttribute('playsinline', '');
       v.setAttribute('webkit-playsinline', '');
@@ -1524,11 +1527,28 @@
       $('call-timer').textContent = fmtTime(callSeconds);
     }, 1000);
 
-    // ===== 分支 A：电影级唯一一镜到底模式（全程 1 个 <video>，物理 0 闪屏 / 0 假帧 / 0 抽帧）=====
+    // ===== 分支 A：电影级唯一一镜到底模式（全程 1 个 <video>，首帧起播同步 + 变速柔校，物理 0 黑帧 / 0 假帧）=====
     if (sc.masterVideo && sc.masterAudio && vids[sc.masterVideo]) {
       const mv = vids[sc.masterVideo];
-      try { mv.currentTime = 0; } catch {}
-      mv.play().catch(() => {});
+      try {
+        mv.playbackRate = 1.0;
+        if (mv.currentTime > 0.05) mv.currentTime = 0;
+      } catch {}
+
+      // 先启动视频并等待真正绘出首帧，再同毫秒起播音轨（彻底杜绝开局首帧黑屏与起播漂移）
+      await new Promise((resolve) => {
+        let settled = false;
+        const done = () => { if (!settled) { settled = true; resolve(); } };
+        const guard = setTimeout(done, 280);
+        const onFrame = () => { clearTimeout(guard); done(); };
+        if (typeof mv.requestVideoFrameCallback === 'function') {
+          mv.requestVideoFrameCallback(onFrame);
+        } else {
+          mv.addEventListener('playing', onFrame, { once: true });
+        }
+        mv.play().catch(() => onFrame());
+      });
+      if (callAborted) return;
 
       const startAudioCtxT = audioCtx ? audioCtx.currentTime : 0;
       const startWallMs = performance.now();
@@ -1539,9 +1559,12 @@
         if (callAborted || !callActive) { clearInterval(syncId); return; }
         const elapsedSec = audioCtx ? (audioCtx.currentTime - startAudioCtxT) : ((performance.now() - startWallMs) / 1000);
         const elapsedMs = elapsedSec * 1000;
-        // 仅在偏差超过 0.22s 且视频尚未播完时微校准，杜绝任何声画漂移
-        if (!mv.ended && mv.duration && elapsedSec < mv.duration - 0.35 && Math.abs(mv.currentTime - elapsedSec) > 0.22) {
-          try { mv.currentTime = elapsedSec; } catch {}
+        // 严禁在播放中调用 mv.currentTime 硬 seek（会引发安卓硬解黑帧！），仅用 +-3% 柔速追齐声画
+        if (!mv.ended && mv.duration && elapsedSec < mv.duration - 0.5) {
+          const drift = elapsedSec - mv.currentTime;
+          if (drift > 0.14) mv.playbackRate = 1.035;
+          else if (drift < -0.14) mv.playbackRate = 0.965;
+          else if (mv.playbackRate !== 1.0) mv.playbackRate = 1.0;
         }
         const hit = caps.find((c) => elapsedMs >= c.startMs && elapsedMs <= c.endMs);
         showCaption(hit ? hit.text : '');
@@ -1557,6 +1580,7 @@
 
       await playVoiceUrlAsync(sc.masterAudio);
       clearInterval(syncId);
+      try { mv.playbackRate = 1.0; } catch {}
       if (callAborted) return;
 
       // 播完后定格空旷野外山谷 + 锁定脉动红键，绝不自动挂断，等孩子亲手点击

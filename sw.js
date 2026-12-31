@@ -1,5 +1,5 @@
 /* Network-First HTML/JS + On-Demand Offline Media Cache with HTTP Range (206) support for OPPO/Android */
-const CACHE_NAME = 'bluey-call-hx4-v10';
+const CACHE_NAME = 'bluey-call-hx4-v11';
 const CORE_SHELL_URLS = [
   './',
   './index.html',
