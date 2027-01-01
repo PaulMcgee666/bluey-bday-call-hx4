@@ -1,5 +1,5 @@
 /* Network-First HTML/JS + On-Demand Offline Media Cache with HTTP Range (206) support for OPPO/Android */
-const CACHE_NAME = 'bluey-call-hx4-v11';
+const CACHE_NAME = 'bluey-call-hx4-v12';
 const CORE_SHELL_URLS = [
   './',
   './index.html',
@@ -74,25 +74,25 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 音视频与图片走 Cache-First + Range 206，命中即离线秒播，未命中拉取后自动写入当前版本离线包
+  // 音视频与图片：已缓存就离线秒播；没缓存时带 Range 的请求（iPhone 播视频/音频都是这样）直接走网络，
+  // 让浏览器边下边播。不能先下完整文件再返回，否则 iPhone 慢网下会一直卡住不播。
   event.respondWith((async () => {
     const cache = await caches.open(CACHE_NAME);
     const cached = await cache.match(event.request, { ignoreSearch: true });
     if (cached) {
       return buildRangeResponse(event.request, cached.clone());
     }
+    if (event.request.headers.has('range')) {
+      return fetch(event.request);
+    }
     try {
-      // 对带 Range 的视频首次请求，先拉完整体写入离线缓存再按 Range 返回，保证后续断网也能全片拖拽/播放
-      const isRange = event.request.headers.has('range');
-      const fullReq = isRange ? new Request(event.request.url, { mode: event.request.mode, credentials: event.request.credentials }) : event.request;
-      const netResp = await fetch(fullReq);
+      const netResp = await fetch(event.request);
       if (netResp && netResp.status === 200) {
-        cache.put(fullReq, netResp.clone()).catch(() => {});
-        return isRange ? buildRangeResponse(event.request, netResp) : netResp;
+        cache.put(event.request, netResp.clone()).catch(() => {});
       }
       return netResp;
     } catch (err) {
-      return cached || new Response('Offline', { status: 503 });
+      return new Response('Offline', { status: 503 });
     }
   })());
 });

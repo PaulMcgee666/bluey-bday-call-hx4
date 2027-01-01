@@ -7,7 +7,7 @@
  *      离线帧级精剪成唯一 1 条无缝 MP4，彻底消除手机端多 <video> 切换闪屏/假帧/抽帧。
  */
 window.BLUEY_CALL_CONFIG = {
-  appVersion: 'v11',
+  appVersion: 'v12',
 
   // 通用微信底层音效
   sfx: {

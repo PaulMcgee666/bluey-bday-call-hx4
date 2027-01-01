@@ -1017,6 +1017,7 @@
       v.setAttribute('playsinline', '');
       v.setAttribute('webkit-playsinline', '');
       v.muted = true;
+      v.setAttribute('muted', '');
       v.preload = 'auto';
       if (meta.loop) v.loop = true;
       if (!meta.loop) {
@@ -1038,10 +1039,6 @@
     });
     curClip = initialClip;
 
-    // 后台静默把当前场景主视频写入离线缓存（单条 ~7.7MB，OPPO 断网也能秒播）
-    if (sc.masterVideo && CFG.videos[sc.masterVideo]) {
-      fetch(CFG.videos[sc.masterVideo].src).catch(() => {});
-    }
   }
 
   // ==================== 3. Web Audio API 零静音引擎（按 URL 缓存解码） ====================
@@ -1057,10 +1054,28 @@
     return (sc && sc.ringAudio) || CFG.sfx.ring;
   }
 
+  // 铃声、接通/挂断音、试听和迪迦母带走 HTML <audio>：边下边播，且 iPhone 静音键打开时也有声
+  const audioEls = {};
+  function getAudioEl(url) {
+    if (!url) return null;
+    if (!audioEls[url]) {
+      const a = new Audio();
+      a.preload = 'auto';
+      a.setAttribute('playsinline', '');
+      a.src = url;
+      a.muted = !spkEnabled;
+      audioEls[url] = a;
+    }
+    return audioEls[url];
+  }
+
+  function sfxUrls(sc) {
+    return [getRingAudioUrl(sc), CFG.sfx.conn, CFG.sfx.hang, sc.previewAudio, sc.masterAudio].filter(Boolean);
+  }
+
+  // 只有布鲁伊多段台词需要 Web Audio 整段解码
   function collectScenarioUrls(sc) {
-    const set = new Set([getRingAudioUrl(sc), CFG.sfx.conn, CFG.sfx.hang]);
-    if (sc.previewAudio) set.add(sc.previewAudio);
-    if (sc.masterAudio) set.add(sc.masterAudio);
+    const set = new Set();
     (sc.steps || []).forEach((s) => {
       if (s.audio) set.add(s.audio);
       if (s.replyAudio) set.add(s.replyAudio);
@@ -1069,7 +1084,13 @@
   }
 
   async function prefetchScenarioAudio(sc) {
+    sfxUrls(sc).forEach(getAudioEl);
     const urls = collectScenarioUrls(sc);
+    if (urls.length === 0) {
+      $('pill-audio').textContent = '语音就绪（边下边播）';
+      $('pill-audio').classList.add('ok');
+      return;
+    }
     $('pill-audio').textContent = '音频加载中…';
     $('pill-audio').classList.remove('ok');
     await Promise.all(urls.map(async (url) => {
@@ -1087,28 +1108,67 @@
     if (okCnt > 0) $('pill-audio').classList.add('ok');
   }
 
-  async function ensureAudioUnlocked() {
+  // iOS 规定：必须在点按的同步调用栈里先 play 一次，之后定时器里才允许出声
+  function unlockAudioEls(urls) {
+    urls.forEach((u) => {
+      const a = getAudioEl(u);
+      if (!a || a.dataset.unlocked) return;
+      a.dataset.unlocked = '1';
+      try {
+        const p = a.play();
+        a.pause();
+        if (p && p.catch) p.catch(() => {});
+      } catch {}
+    });
+  }
+
+  let buffersPromise = null;
+  let buffersScId = '';
+  function loadScenarioBuffers(sc) {
+    if (buffersPromise && buffersScId === sc.id) return buffersPromise;
+    buffersScId = sc.id;
+    buffersPromise = (async () => {
+      await prefetchScenarioAudio(sc);
+      if (!audioCtx) return;
+      await Promise.all(collectScenarioUrls(sc).map(async (url) => {
+        if (!audioBuffers[url] && rawAudioBytes[url]) {
+          try {
+            audioBuffers[url] = await audioCtx.decodeAudioData(rawAudioBytes[url].slice(0));
+          } catch (e) {
+            console.error('音频解码失败:', url, e);
+          }
+        }
+      }));
+    })();
+    return buffersPromise;
+  }
+
+  // 同步执行，不等网络：按钮点下立刻有反应，音频在后台继续加载
+  function ensureAudioUnlocked() {
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch {}
     const AC = window.AudioContext || window.webkitAudioContext;
-    if (!audioCtx) {
+    if (AC && !audioCtx) {
       audioCtx = new AC();
       masterGain = audioCtx.createGain();
       masterGain.gain.value = spkEnabled ? 1.0 : 0.0;
       masterGain.connect(audioCtx.destination);
     }
-    if (audioCtx.state === 'suspended') {
-      await audioCtx.resume();
+    if (audioCtx) {
+      if (audioCtx.state !== 'running') audioCtx.resume().catch(() => {});
+      try {
+        const s = audioCtx.createBufferSource();
+        s.buffer = audioCtx.createBuffer(1, 1, 22050);
+        s.connect(audioCtx.destination);
+        s.start(0);
+      } catch {}
     }
-    await prefetchScenarioAudio(currentScenario);
-    const urls = collectScenarioUrls(currentScenario);
-    await Promise.all(urls.map(async (url) => {
-      if (!audioBuffers[url] && rawAudioBytes[url]) {
-        try {
-          audioBuffers[url] = await audioCtx.decodeAudioData(rawAudioBytes[url].slice(0));
-        } catch (e) {
-          console.error('音频解码失败:', url, e);
-        }
-      }
-    }));
+    unlockAudioEls(sfxUrls(currentScenario));
+    buffersPromise = null;
+    return loadScenarioBuffers(currentScenario);
+  }
+
+  function stopAllAudioEls() {
+    Object.values(audioEls).forEach((a) => { try { a.pause(); a.loop = false; } catch {} });
   }
 
   function stopVoice() {
@@ -1119,34 +1179,22 @@
   }
 
   function stopRingSound() {
-    if (activeRingNode) {
-      try { activeRingNode.stop(); } catch {}
-      activeRingNode = null;
-    }
+    const a = audioEls[getRingAudioUrl(currentScenario)];
+    if (a) { try { a.pause(); a.loop = false; a.currentTime = 0; } catch {} }
   }
 
   function startRingSound() {
-    stopRingSound();
-    const ringUrl = getRingAudioUrl(currentScenario);
-    const buf = audioBuffers[ringUrl] || audioBuffers[CFG.sfx.ring];
-    if (!audioCtx || !buf) return;
-    if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
-    const src = audioCtx.createBufferSource();
-    src.buffer = buf;
-    src.loop = true;
-    src.connect(masterGain);
-    src.start(0);
-    activeRingNode = src;
+    const a = getAudioEl(getRingAudioUrl(currentScenario));
+    if (!a) return;
+    try { a.loop = true; a.currentTime = 0; } catch {}
+    a.play().catch(() => {});
   }
 
   function playOneShotUrl(url) {
-    const buf = audioBuffers[url];
-    if (!audioCtx || !buf) return;
-    if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
-    const src = audioCtx.createBufferSource();
-    src.buffer = buf;
-    src.connect(masterGain);
-    src.start(0);
+    const a = getAudioEl(url);
+    if (!a) return;
+    try { a.loop = false; a.currentTime = 0; } catch {}
+    a.play().catch(() => {});
   }
 
   function playVoiceUrlAsync(url) {
@@ -1211,7 +1259,7 @@
     });
 
     mountScenarioVideos(sc);
-    prefetchScenarioAudio(sc);
+    loadScenarioBuffers(sc);
   }
 
   // 非 ?sc= 锁定且 >= 2 个主题时，在准备页展示主题切换胶囊
@@ -1350,8 +1398,8 @@
     }
   }
 
-  async function unlockAllAndPrep() {
-    await ensureAudioUnlocked();
+  function unlockAllAndPrep() {
+    ensureAudioUnlocked();
     camEnabled = true;
     $('btn-cam').classList.add('on');
     $('lbl-cam').textContent = '摄像头已开';
@@ -1368,7 +1416,8 @@
         v.play().catch(() => {});
       }
     });
-    await initCamera('user');
+    // 摄像头授权弹窗不挡流程
+    initCamera('user');
   }
 
   // ==================== 7. 通话时间线、3 秒按钮自动隐藏与信号卡顿 ====================
@@ -1485,7 +1534,7 @@
   }
 
   async function startCallScript() {
-    await ensureAudioUnlocked();
+    const buffersReady = ensureAudioUnlocked();
     stopRinging();
     callActive = true;
     callAborted = false;
@@ -1527,59 +1576,61 @@
       $('call-timer').textContent = fmtTime(callSeconds);
     }, 1000);
 
-    // ===== 分支 A：电影级唯一一镜到底模式（全程 1 个 <video>，首帧起播同步 + 变速柔校，物理 0 黑帧 / 0 假帧）=====
+    // ===== 分支 A：一镜到底模式。以 <audio> 母带为时钟，视频柔速跟随；慢网卡顿时双方互等，不硬 seek =====
     if (sc.masterVideo && sc.masterAudio && vids[sc.masterVideo]) {
       const mv = vids[sc.masterVideo];
-      try {
-        mv.playbackRate = 1.0;
-        if (mv.currentTime > 0.05) mv.currentTime = 0;
-      } catch {}
+      const ma = getAudioEl(sc.masterAudio);
+      try { mv.playbackRate = 1.0; if (mv.currentTime > 0.05) mv.currentTime = 0; } catch {}
+      try { ma.loop = false; ma.currentTime = 0; } catch {}
+      mv.play().catch(() => {});
+      ma.play().catch(() => {});
 
-      // 先启动视频并等待真正绘出首帧，再同毫秒起播音轨（彻底杜绝开局首帧黑屏与起播漂移）
-      await new Promise((resolve) => {
-        let settled = false;
-        const done = () => { if (!settled) { settled = true; resolve(); } };
-        const guard = setTimeout(done, 280);
-        const onFrame = () => { clearTimeout(guard); done(); };
-        if (typeof mv.requestVideoFrameCallback === 'function') {
-          mv.requestVideoFrameCallback(onFrame);
-        } else {
-          mv.addEventListener('playing', onFrame, { once: true });
-        }
-        mv.play().catch(() => onFrame());
-      });
-      if (callAborted) return;
-
-      const startAudioCtxT = audioCtx ? audioCtx.currentTime : 0;
-      const startWallMs = performance.now();
       const caps = Array.isArray(sc.timelineCaptions) ? sc.timelineCaptions : [];
       let hangupShown = false;
+      let heldAudio = false;
+      let heldVideo = false;
 
-      const syncId = setInterval(() => {
-        if (callAborted || !callActive) { clearInterval(syncId); return; }
-        const elapsedSec = audioCtx ? (audioCtx.currentTime - startAudioCtxT) : ((performance.now() - startWallMs) / 1000);
-        const elapsedMs = elapsedSec * 1000;
-        // 严禁在播放中调用 mv.currentTime 硬 seek（会引发安卓硬解黑帧！），仅用 +-3% 柔速追齐声画
-        if (!mv.ended && mv.duration && elapsedSec < mv.duration - 0.5) {
-          const drift = elapsedSec - mv.currentTime;
-          if (drift > 0.14) mv.playbackRate = 1.035;
-          else if (drift < -0.14) mv.playbackRate = 0.965;
-          else if (mv.playbackRate !== 1.0) mv.playbackRate = 1.0;
-        }
-        const hit = caps.find((c) => elapsedMs >= c.startMs && elapsedMs <= c.endMs);
-        showCaption(hit ? hit.text : '');
-        if (!hangupShown && sc.promptHangupAtMs && elapsedMs >= sc.promptHangupAtMs) {
-          hangupShown = true;
-          lockControlsVisible = true;
-          clearChromeTimer();
-          setChromeHidden(false);
-          $('btn-hangup').classList.add('prompt-hangup');
-        }
-      }, 200);
-      pendingTimers.push(syncId);
+      await new Promise((resolve) => {
+        const syncId = setInterval(() => {
+          if (callAborted || !callActive) { clearInterval(syncId); resolve(); return; }
+          if (ma.ended || ma.error) { clearInterval(syncId); resolve(); return; }
+          const vEnd = mv.ended || (mv.duration && mv.currentTime >= mv.duration - 0.3);
+          const drift = ma.currentTime - mv.currentTime;
+          // 视频缓冲跟不上：先停住声音等画面，避免声画错开
+          if (!vEnd && (mv.readyState < 3 || drift > 0.6)) {
+            if (!ma.paused) { ma.pause(); heldAudio = true; }
+          } else if (heldAudio && drift < 0.1) {
+            heldAudio = false;
+            ma.play().catch(() => {});
+          }
+          // 声音缓冲跟不上：停住画面等声音
+          if (!vEnd && drift < -0.6) {
+            if (!mv.paused) { mv.pause(); heldVideo = true; }
+          } else if (heldVideo && drift > -0.1) {
+            heldVideo = false;
+            mv.play().catch(() => {});
+          }
+          if (!vEnd && !heldAudio && !heldVideo) {
+            if (drift > 0.14) mv.playbackRate = 1.035;
+            else if (drift < -0.14) mv.playbackRate = 0.965;
+            else if (mv.playbackRate !== 1.0) mv.playbackRate = 1.0;
+          }
+          if (!heldAudio && ma.paused && !ma.ended) ma.play().catch(() => {});
+          if (!heldVideo && !vEnd && mv.paused) mv.play().catch(() => {});
 
-      await playVoiceUrlAsync(sc.masterAudio);
-      clearInterval(syncId);
+          const elapsedMs = ma.currentTime * 1000;
+          const hit = caps.find((c) => elapsedMs >= c.startMs && elapsedMs <= c.endMs);
+          showCaption(hit ? hit.text : '');
+          if (!hangupShown && sc.promptHangupAtMs && elapsedMs >= sc.promptHangupAtMs) {
+            hangupShown = true;
+            lockControlsVisible = true;
+            clearChromeTimer();
+            setChromeHidden(false);
+            $('btn-hangup').classList.add('prompt-hangup');
+          }
+        }, 200);
+        pendingTimers.push(syncId);
+      });
       try { mv.playbackRate = 1.0; } catch {}
       if (callAborted) return;
 
@@ -1596,6 +1647,8 @@
     }
 
     // ===== 分支 B：多段动作复用模式（如布鲁伊）=====
+    await buffersReady;
+    if (callAborted) return;
     for (const step of sc.steps) {
       if (callAborted) return;
       const targetClip = step.clip || sc.idleClip || 'talk';
@@ -1671,6 +1724,7 @@
     lockControlsVisible = false;
     stopRinging();
     stopVoice();
+    stopAllAudioEls();
     clearAllTimers();
     setChromeHidden(false);
     Object.values(vids).forEach(v => v.pause());
@@ -1693,20 +1747,20 @@
   }
 
   // ==================== 8. 按钮、防露馅长按与点屏显隐交互 ====================
-  $('btn-test-sound').addEventListener('click', async () => {
-    await ensureAudioUnlocked();
+  $('btn-test-sound').addEventListener('click', () => {
+    ensureAudioUnlocked();
     stopVoice();
-    playOneShotUrl(currentScenario.previewAudio || (currentScenario.steps[0] && currentScenario.steps[0].audio));
+    playOneShotUrl(currentScenario.previewAudio || (currentScenario.steps && currentScenario.steps[0] && currentScenario.steps[0].audio));
   });
 
-  $('btn-delay-call').addEventListener('click', async () => {
-    await unlockAllAndPrep();
+  $('btn-delay-call').addEventListener('click', () => {
+    unlockAllAndPrep();
     showScreen('wait');
     addTimer(() => triggerIncomingCall(), 3000);
   });
 
-  $('btn-now-call').addEventListener('click', async () => {
-    await unlockAllAndPrep();
+  $('btn-now-call').addEventListener('click', () => {
+    unlockAllAndPrep();
     triggerIncomingCall();
   });
 
@@ -1758,6 +1812,7 @@
     $('btn-spk').classList.toggle('on', spkEnabled);
     $('lbl-spk').textContent = spkEnabled ? '扬声器已开' : '扬声器已关';
     if (masterGain && audioCtx) masterGain.gain.setValueAtTime(spkEnabled ? 1.0 : 0.0, audioCtx.currentTime);
+    Object.values(audioEls).forEach((a) => { a.muted = !spkEnabled; });
   });
   $('btn-cam').addEventListener('click', () => {
     camEnabled = !camEnabled;
